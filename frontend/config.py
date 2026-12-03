@@ -3,7 +3,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:5000/api")
+API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:5000/api")
 
 # Color palette for emotional states (supporting GoEmotions Ekman 7-Class taxonomy)
 EMOTION_COLORS = {

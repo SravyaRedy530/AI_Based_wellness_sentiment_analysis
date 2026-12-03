@@ -200,7 +200,39 @@ CREATE INDEX idx_suggestions_created_at ON suggestions(created_at DESC);
 
 
 -- ----------------------------------------------------------------------------
--- 5. TOKEN BLOCKLIST TABLE (JWT Authentication & Server-Side Logout)
+-- 5. SUGGESTION FEEDBACK TABLE (Milestone 3 Pilot Tracking)
+-- Stores Accept/Reject actions and user commentary on wellness recommendations.
+-- Primary Key: id
+-- Foreign Keys:
+--   - user_id -> users(id) ON DELETE CASCADE
+--   - suggestion_id -> suggestions(id) ON DELETE SET NULL
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS suggestion_feedback (
+    id INT AUTO_INCREMENT,
+    user_id INT NULL,
+    suggestion_id INT NULL,
+    recommendation_text VARCHAR(500) NOT NULL,
+    feedback_status VARCHAR(20) NOT NULL, -- 'accepted', 'rejected'
+    comment TEXT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT pk_suggestion_feedback PRIMARY KEY (id),
+    CONSTRAINT fk_suggestion_feedback_user FOREIGN KEY (user_id) 
+        REFERENCES users(id) 
+        ON DELETE CASCADE,
+    CONSTRAINT fk_suggestion_feedback_sugg FOREIGN KEY (suggestion_id) 
+        REFERENCES suggestions(id) 
+        ON DELETE SET NULL,
+    CONSTRAINT chk_feedback_status_domain CHECK (feedback_status IN ('accepted', 'rejected'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX idx_feedback_user ON suggestion_feedback(user_id);
+CREATE INDEX idx_feedback_status ON suggestion_feedback(feedback_status);
+CREATE INDEX idx_feedback_created_at ON suggestion_feedback(created_at DESC);
+
+
+-- ----------------------------------------------------------------------------
+-- 6. TOKEN BLOCKLIST TABLE (JWT Authentication & Server-Side Logout)
 -- Stores revoked JWT identifiers (jti) for bulletproof token revocation.
 -- Primary Key: id
 -- Unique Constraint: jti
@@ -218,11 +250,82 @@ CREATE INDEX idx_token_blocklist_jti ON token_blocklist(jti);
 
 
 -- ----------------------------------------------------------------------------
--- 6. COMPATIBILITY VIEWS (PascalCase Aliases)
--- Enables seamless cross-platform querying with both PascalCase (Users,
--- JournalEntries, EmotionResults, Suggestions) and snake_case conventions.
+-- 7. AUDIT TRAILS TABLE (Milestone 3 Audit Trails)
+-- Combines user ID, username, journal ID, journal text, and recommendation.
+-- Primary Key: id (audit_id)
+-- Foreign Keys:
+--   - user_id -> users(id) ON DELETE CASCADE
+--   - journal_id -> journal_entries(id) ON DELETE CASCADE
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS audit_trails (
+    id INT AUTO_INCREMENT,
+    user_id INT NOT NULL,
+    username VARCHAR(64) NULL,
+    journal_id INT NOT NULL,
+    journal_text MEDIUMTEXT NOT NULL,
+    primary_emotion VARCHAR(50) NULL,
+    recommendation TEXT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT pk_audit_trails PRIMARY KEY (id),
+    CONSTRAINT fk_audit_trails_user FOREIGN KEY (user_id)
+        REFERENCES users(id)
+        ON DELETE CASCADE,
+    CONSTRAINT fk_audit_trails_journal FOREIGN KEY (journal_id)
+        REFERENCES journal_entries(id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX idx_audit_trails_user ON audit_trails(user_id);
+CREATE INDEX idx_audit_trails_journal ON audit_trails(journal_id);
+CREATE INDEX idx_audit_trails_created_at ON audit_trails(created_at DESC);
+
+
+-- ----------------------------------------------------------------------------
+-- 8. SUMMARIZED REPORTS TABLE (Milestone 3 Summarized Reports)
+-- Holds report ID, user ID, username, timestamp, and summary data.
+-- Primary Key: id (report_id)
+-- Foreign Key: user_id -> users(id) ON DELETE CASCADE
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS summarized_reports (
+    id INT AUTO_INCREMENT,
+    user_id INT NOT NULL,
+    username VARCHAR(64) NULL,
+    report_title VARCHAR(200) DEFAULT 'Weekly Emotion & Wellness Summary',
+    summary_data JSON NULL,
+    total_entries INT DEFAULT 0,
+    dominant_emotion VARCHAR(50) NULL,
+    average_sentiment FLOAT DEFAULT 0.0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT pk_summarized_reports PRIMARY KEY (id),
+    CONSTRAINT fk_summarized_reports_user FOREIGN KEY (user_id)
+        REFERENCES users(id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX idx_summarized_reports_user ON summarized_reports(user_id);
+CREATE INDEX idx_summarized_reports_created_at ON summarized_reports(created_at DESC);
+
+
+-- ----------------------------------------------------------------------------
+-- 9. COMPATIBILITY VIEWS (Mentor Milestone 3 Table Aliases)
+-- Enables seamless querying for all 6 core entities:
+--   1. Users info (users, Users)
+--   2. Journal entries (journal_entries, JournalEntries)
+--   3. Recommendations (suggestions, Suggestions, recommendations, Recommendations)
+--   4. Audit trails (audit_trails, AuditTrails)
+--   5. User feedback (user_feedback, UserFeedback, suggestion_feedback, SuggestionFeedback)
+--   6. Summarized reports (summarized_reports, SummarizedReports)
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE VIEW Users AS SELECT * FROM users;
 CREATE OR REPLACE VIEW JournalEntries AS SELECT * FROM journal_entries;
 CREATE OR REPLACE VIEW EmotionResults AS SELECT * FROM emotion_results;
 CREATE OR REPLACE VIEW Suggestions AS SELECT * FROM suggestions;
+CREATE OR REPLACE VIEW Recommendations AS SELECT * FROM suggestions;
+CREATE OR REPLACE VIEW recommendations AS SELECT * FROM suggestions;
+CREATE OR REPLACE VIEW SuggestionFeedback AS SELECT * FROM suggestion_feedback;
+CREATE OR REPLACE VIEW user_feedback AS SELECT * FROM suggestion_feedback;
+CREATE OR REPLACE VIEW UserFeedback AS SELECT * FROM suggestion_feedback;
+CREATE OR REPLACE VIEW AuditTrails AS SELECT * FROM audit_trails;
+CREATE OR REPLACE VIEW SummarizedReports AS SELECT * FROM summarized_reports;

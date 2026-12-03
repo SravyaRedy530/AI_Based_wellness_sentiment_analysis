@@ -217,6 +217,11 @@ def render_dashboard_view():
             st.session_state["current_page"] = "Insights"
             st.rerun()
 
+        st.markdown("<div style='margin-top: 0.5rem;'></div>", unsafe_allow_html=True)
+        if st.button("🛡️ Open Admin Dashboard Analytics", use_container_width=True, type="primary"):
+            st.session_state["current_page"] = "Admin Dashboard"
+            st.rerun()
+
         st.markdown("</div>", unsafe_allow_html=True)
 
     st.markdown("<div style='margin-top: 2rem;'></div>", unsafe_allow_html=True)

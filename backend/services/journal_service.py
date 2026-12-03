@@ -5,8 +5,11 @@ from datetime import datetime, date
 from typing import Dict, Any, List, Optional
 from sqlalchemy import desc, asc, func
 from backend.models.database import db
+from backend.models.user import User
 from backend.models.journal import JournalEntry
 from backend.models.emotion_log import EmotionLog
+from backend.models.suggestion import Suggestion
+from backend.models.audit_trail import AuditTrail
 from backend.services.ai_service import ai_service
 
 
@@ -14,8 +17,15 @@ class JournalService:
     """Service handling Journal CRUD, AI pipeline orchestration, and filtering."""
 
     @staticmethod
-    def create_entry(user_id: int, title: str, content: str, tags: str = "", entry_date: Optional[str] = None) -> Dict[str, Any]:
-        """Creates a new journal entry and runs the full AI emotion analysis pipeline."""
+    def create_entry(
+        user_id: int,
+        title: str,
+        content: str,
+        tags: str = "",
+        entry_date: Optional[str] = None,
+        precomputed_analysis: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
+        """Creates a new journal entry, logs emotion analysis, audit trail, and recommendation entities."""
         if not title or not content:
             raise ValueError("Title and content are required.")
 
@@ -37,26 +47,110 @@ class JournalService:
         db.session.add(entry)
         db.session.flush()  # Generates entry.id
 
-        # 2. Run AI Analysis Pipeline
-        ai_res = ai_service.analyze_full_entry(content)
+        # 2. Run AI Analysis Pipeline (or reuse precomputed)
+        if precomputed_analysis:
+            ai_res = precomputed_analysis
+            # Ensure standard key structure
+            if "primary_emotion" not in ai_res and "emotion" in ai_res:
+                ai_res["primary_emotion"] = ai_res["emotion"]
+            if "emotion_confidence" not in ai_res and "confidence" in ai_res:
+                ai_res["emotion_confidence"] = ai_res["confidence"]
+        else:
+            ai_res = ai_service.analyze_full_entry(content)
 
         # 3. Create Emotion Log
+        sentiment_info = ai_res.get("sentiment") or {}
+        if not isinstance(sentiment_info, dict):
+            sentiment_info = {
+                "compound": float(ai_res.get("sentiment_score", 0.0)),
+                "positive": 0.0,
+                "neutral": 0.0,
+                "negative": 0.0
+            }
+
+        coping = ai_res.get("coping_suggestion") or ""
+        if not coping and ai_res.get("suggestions"):
+            coping = "; ".join(ai_res.get("suggestions")[:2])
+
+        primary_emo = ai_res.get("primary_emotion") or ai_res.get("emotion") or "Neutral"
+        conf_val = float(ai_res.get("emotion_confidence") or ai_res.get("confidence") or 0.85)
+
         emotion_log = EmotionLog(
             journal_id=entry.id,
             user_id=user_id,
-            primary_emotion=ai_res["primary_emotion"],
-            emotion_confidence=ai_res["emotion_confidence"],
-            all_emotions=ai_res["all_emotions"],
-            sentiment_compound=ai_res["sentiment"]["compound"],
-            sentiment_positive=ai_res["sentiment"]["positive"],
-            sentiment_neutral=ai_res["sentiment"]["neutral"],
-            sentiment_negative=ai_res["sentiment"]["negative"],
-            keywords=ai_res["keywords"],
-            coping_suggestion=ai_res["coping_suggestion"]
+            primary_emotion=primary_emo,
+            emotion_confidence=conf_val,
+            all_emotions=ai_res.get("all_emotions") or [],
+            sentiment_compound=float(sentiment_info.get("compound", 0.0)),
+            sentiment_positive=float(sentiment_info.get("positive", 0.0)),
+            sentiment_neutral=float(sentiment_info.get("neutral", 0.0)),
+            sentiment_negative=float(sentiment_info.get("negative", 0.0)),
+            keywords=ai_res.get("keywords") or [],
+            coping_suggestion=coping
         )
         db.session.add(emotion_log)
-        db.session.commit()
+        db.session.flush()
 
+        # Synchronize into EmotionResult entity (both table conventions maintained)
+        try:
+            from backend.models.emotion_log import EmotionResult
+            emo_res_rec = EmotionResult(
+                id=emotion_log.id,
+                journal_id=entry.id,
+                user_id=user_id,
+                primary_emotion=primary_emo,
+                emotion_confidence=conf_val,
+                sentiment_label=emotion_log.get_sentiment_label(),
+                sentiment_score=float(sentiment_info.get("compound", 0.0)),
+                sentiment_positive=float(sentiment_info.get("positive", 0.0)),
+                sentiment_neutral=float(sentiment_info.get("neutral", 0.0)),
+                sentiment_negative=float(sentiment_info.get("negative", 0.0)),
+                all_emotions=ai_res.get("all_emotions") or [],
+                keywords=ai_res.get("keywords") or [],
+                recommendations=coping
+            )
+            db.session.add(emo_res_rec)
+            db.session.flush()
+        except Exception:
+            pass
+
+        # 4. Create Milestone 3 Audit Trail record (links user_id, username, journal_id, journal_text, recommendation)
+        user_obj = User.query.get(user_id)
+        uname = user_obj.username if (user_obj and user_obj.username) else f"user_{user_id}"
+
+        audit_rec = AuditTrail(
+            user_id=user_id,
+            username=uname,
+            journal_id=entry.id,
+            journal_text=content.strip(),
+            primary_emotion=primary_emo,
+            recommendation=coping
+        )
+        db.session.add(audit_rec)
+
+        # 5. Populate Recommendations table (suggestions) linked to user and emotion
+        rec_texts = []
+        detailed = ai_res.get("detailed_suggestions") or ai_res.get("personalized_suggestions") or []
+        if detailed:
+            for d in detailed:
+                if isinstance(d, dict):
+                    rec_texts.append(f"{d.get('title', 'Action')}: {d.get('description', '')}")
+                else:
+                    rec_texts.append(str(d))
+        elif ai_res.get("suggestions"):
+            rec_texts = ai_res.get("suggestions")
+
+        for r_text in rec_texts[:3]:
+            s_obj = Suggestion(
+                emotion_result_id=emotion_log.id,
+                user_id=user_id,
+                emotion=primary_emo,
+                suggestion_text=r_text[:250],
+                category="Wellness Coping"
+            )
+            db.session.add(s_obj)
+
+        db.session.commit()
         return entry.to_dict(include_analysis=True)
 
     @staticmethod
@@ -72,10 +166,19 @@ class JournalService:
         """Retrieves and filters journal entries for a given user."""
         query = JournalEntry.query.filter_by(user_id=user_id)
 
-        # Text search in title or content
+        has_emotion_join = False
+
+        # Text search in title, content, tags, or primary emotion
         if search_query and search_query.strip():
             term = f"%{search_query.strip()}%"
-            query = query.filter((JournalEntry.title.ilike(term)) | (JournalEntry.content.ilike(term)) | (JournalEntry.tags.ilike(term)))
+            query = query.outerjoin(EmotionLog, JournalEntry.id == EmotionLog.journal_id)
+            has_emotion_join = True
+            query = query.filter(
+                (JournalEntry.title.ilike(term)) |
+                (JournalEntry.content.ilike(term)) |
+                (JournalEntry.tags.ilike(term)) |
+                (EmotionLog.primary_emotion.ilike(term))
+            )
 
         # Date range filter
         if start_date:
@@ -93,16 +196,20 @@ class JournalService:
                 pass
 
         # Emotion filter
-        if emotion_filter and emotion_filter.lower() != "all":
-            query = query.join(EmotionLog, JournalEntry.id == EmotionLog.journal_id).filter(
-                func.lower(EmotionLog.primary_emotion) == emotion_filter.lower()
+        if emotion_filter and emotion_filter.strip() and emotion_filter.lower() != "all":
+            if not has_emotion_join:
+                query = query.outerjoin(EmotionLog, JournalEntry.id == EmotionLog.journal_id)
+                has_emotion_join = True
+            query = query.filter(
+                func.lower(EmotionLog.primary_emotion) == emotion_filter.strip().lower()
             )
 
         # Sentiment filter
         if sentiment_filter and sentiment_filter.lower() != "all":
             sf = sentiment_filter.lower()
-            if not any(isinstance(c, EmotionLog) for c in query.column_descriptions):
-                query = query.join(EmotionLog, JournalEntry.id == EmotionLog.journal_id)
+            if not has_emotion_join:
+                query = query.outerjoin(EmotionLog, JournalEntry.id == EmotionLog.journal_id)
+                has_emotion_join = True
             if sf == "positive":
                 query = query.filter(EmotionLog.sentiment_compound >= 0.05)
             elif sf == "negative":

@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 from frontend.api_client import api_client
 from frontend.components.sidebar import render_sidebar
+from frontend.components.router import render_routed_page
 from frontend.views import (
     render_login_view,
     render_register_view,
@@ -71,21 +72,7 @@ def main():
     # Routing: Authenticated Users
     user = st.session_state.get("user")
     selected_page = render_sidebar(user)
-
-    if selected_page in ["Overview", "🏠 Overview", "🏠 Dashboard"]:
-        render_dashboard_view()
-    elif selected_page in ["Analyze Text", "✨ Analyze Text", "⚡ Analyze Emotion"]:
-        render_analyze_view()
-    elif selected_page in ["My Journal", "📖 My Journal", "📖 Journal"]:
-        render_journal_view()
-    elif selected_page in ["Insights", "📊 Insights", "📊 Emotion Insights"]:
-        render_insights_view()
-    elif selected_page in ["My Profile", "👤 My Profile", "👤 User Profile"]:
-        render_profile_view()
-    elif selected_page in ["Export", "📥 Export Journal (CSV)"]:
-        render_export_view()
-    else:
-        render_dashboard_view()
+    render_routed_page(selected_page)
 
 
 if __name__ == "__main__":

@@ -86,3 +86,26 @@ class EmotionLog(db.Model):
 
     def __repr__(self):
         return f"<EmotionLog journal={self.journal_id} emotion={self.primary_emotion}>"
+
+
+class EmotionResult(db.Model):
+    """
+    Milestone 3 EmotionResult Model for explicit compatibility with 'emotion_results' schema.
+    """
+    __tablename__ = "emotion_results"
+
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    journal_id = db.Column(db.Integer, db.ForeignKey("journal_entries.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    primary_emotion = db.Column(db.String(50), nullable=False, index=True)
+    emotion_confidence = db.Column(db.Numeric(6, 4), nullable=False)
+    sentiment_label = db.Column(db.String(20), nullable=False, index=True)
+    sentiment_score = db.Column(db.Numeric(6, 4), nullable=False)
+    sentiment_positive = db.Column(db.Numeric(6, 4), default=0.0)
+    sentiment_neutral = db.Column(db.Numeric(6, 4), default=0.0)
+    sentiment_negative = db.Column(db.Numeric(6, 4), default=0.0)
+    all_emotions = db.Column(db.JSON, nullable=True)
+    keywords = db.Column(db.JSON, nullable=True)
+    recommendations = db.Column(db.Text, nullable=True)
+    created_at = db.Column(db.DateTime, default=utc_now)
+    updated_at = db.Column(db.DateTime, default=utc_now, onupdate=utc_now)

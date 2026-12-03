@@ -723,6 +723,17 @@ class AIService:
             keywords=keywords_res
         )
 
+        # Milestone 3: Curated suggestions using Colab threshold logic
+        emotions_dict = {
+            item["emotion"].lower(): float(item["score"])
+            for item in emotion_res.get("all_emotions", [])
+        }
+        if not emotions_dict and primary_emo:
+            emotions_dict[primary_emo.lower()] = float(emotion_res.get("confidence", 0.5))
+
+        from backend.ai.recommender import get_recommendations
+        curated_recommendations = get_recommendations(emotions_dict, threshold=0.50)
+
         return {
             "primary_emotion": primary_emo.capitalize(),
             "emotion": primary_emo.capitalize(),
@@ -734,12 +745,18 @@ class AIService:
             "sentiment_label": sentiment_res.get("label", "Neutral"),
             "sentiment_score": sentiment_res.get("compound", 0.0),
             "keywords": keywords_res,
-            "suggestions": suggestions_bundle["simple"],
+            "suggestions": curated_recommendations if curated_recommendations else suggestions_bundle["simple"],
+            "curated_recommendations": curated_recommendations,
             "personalized_suggestions": suggestions_bundle["detailed"],
             "activities": activities,
             "recommendations": suggestion_text,
             "coping_suggestion": suggestion_text
         }
+
+    def recommend_for_emotions(self, emotions_dict: Dict[str, float], threshold: float = 0.50) -> List[str]:
+        """Milestone 3 helper: Returns curated suggestions based on emotion spectrum and threshold."""
+        from backend.ai.recommender import get_recommendations
+        return get_recommendations(emotions_dict, threshold=threshold)
 
     def _heuristic_emotion_fallback(self, text: str) -> Dict[str, Any]:
         """Fallback emotional scoring if transformer pipeline is unavailable."""

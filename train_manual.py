@@ -1,7 +1,3 @@
-# =====================================================================
-# STEP-BY-STEP MANUAL DISTILBERT EMOTION TRAINING
-# Follows the exact steps from the classroom / Colab demonstration.
-# =====================================================================
 
 # ---------------------------------------------------------------------
 # STEP 1: IMPORT LIBRARIES
@@ -20,8 +16,6 @@ print("[Step 1] Libraries imported successfully.")
 
 # ---------------------------------------------------------------------
 # STEP 2: LOAD THE DATASET
-# (In Colab screenshot: dataset = load_dataset("filepath"))
-# Here we load the local parquet files we downloaded into data/go_emotions_ekman/
 # ---------------------------------------------------------------------
 print("\n[Step 2] Loading dataset from local parquet files...")
 dataset = load_dataset(
@@ -36,7 +30,7 @@ print(dataset)
 
 # ---------------------------------------------------------------------
 # STEP 3: INSPECT THE SCHEMA
-# (In Colab screenshot: print("Columns", dataset['train'].column_names))
+
 # ---------------------------------------------------------------------
 print("\n[Step 3] Inspecting Schema:")
 print("Columns in train:", dataset["train"].column_names)
@@ -44,7 +38,7 @@ print("First row:", dataset["train"][0])
 
 # ---------------------------------------------------------------------
 # STEP 4: DEFINE EMOTION LABELS (EKMAN TAXONOMY)
-# (In Colab screenshot: anger, disgust, fear, joy, sadness, surprise)
+# ( anger, disgust, fear, joy, sadness, surprise)
 # ---------------------------------------------------------------------
 emotions = ["anger", "disgust", "fear", "joy", "sadness", "surprise", "neutral"]
 id2label = {i: label for i, label in enumerate(emotions)}
@@ -56,7 +50,7 @@ for idx, name in id2label.items():
 
 # ---------------------------------------------------------------------
 # STEP 5: TOKENIZE THE DATASET (Convert text into numerical identifiers)
-# (In Colab screenshot: import AutoTokenizer)
+# ( import AutoTokenizer)
 # ---------------------------------------------------------------------
 print("\n[Step 5] Initializing Tokenizer...")
 checkpoint = "distilbert-base-uncased"
@@ -85,7 +79,7 @@ print("Tokenized sample keys:", tokenized_train[0].keys())
 
 # ---------------------------------------------------------------------
 # STEP 6: CONFIGURE DISTILBERT MODEL
-# (In Colab screenshot: configuration of dataset - maximum emotion label)
+# (configuration of dataset - maximum emotion label)
 # ---------------------------------------------------------------------
 print("\n[Step 6] Configuring DistilBERT Sequence Classifier...")
 model = AutoModelForSequenceClassification.from_pretrained(

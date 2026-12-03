@@ -205,6 +205,18 @@ class APIClient:
         except Exception:
             return False, None
 
+    def get_admin_analytics(self) -> Tuple[bool, Optional[Dict[str, Any]]]:
+        """Fetches Milestone 3 Admin Analytics (registered users, active users, acceptance rate, API latency)."""
+        url = f"{self.base_url}/analytics/admin"
+        try:
+            res = requests.get(url, headers=self._get_headers(), timeout=10)
+            data = res.json()
+            if res.status_code == 200 and data.get("success"):
+                return True, data.get("data", {}).get("admin_analytics")
+            return False, None
+        except Exception:
+            return False, None
+
     def export_csv_data(self, format_type: str = "journal") -> Tuple[bool, Optional[str]]:
         """Downloads journal CSV data with columns: Date, Emotion, Sentiment, Journal, Confidence."""
         url = f"{self.base_url}/journal/export/csv"
@@ -269,6 +281,79 @@ class APIClient:
             return False, data.get("message", "Account deletion failed")
         except Exception as e:
             return False, f"Error: {str(e)}"
+
+    # ========================================================================
+    # Milestone 3 API Client Methods (Recommendations & Feedback Layer)
+    # ========================================================================
+    def get_recommendations(
+        self,
+        emotions: Optional[Dict[str, float]] = None,
+        threshold: float = 0.50,
+        text: Optional[str] = None
+    ) -> Tuple[bool, str, list]:
+        """Calls /recommend to translate emotion predictions into curated supports."""
+        # Check both root and api paths
+        url = f"{self.base_url.replace('/api', '')}/recommend"
+        payload = {"emotions": emotions or {}, "threshold": threshold}
+        if text:
+            payload["text"] = text
+
+        try:
+            res = requests.post(url, json=payload, headers=self._get_headers(), timeout=8)
+            data = res.json()
+            if res.status_code == 200 and data.get("success"):
+                return True, "Recommendations fetched", data.get("recommendations", [])
+            return False, data.get("message", "Failed to fetch recommendations"), []
+        except Exception as e:
+            return False, f"Error: {str(e)}", []
+
+    def get_history(self, limit: int = 50) -> Tuple[bool, Dict[str, Any]]:
+        """Calls /history to retrieve user's private reflections and feedback logs."""
+        url = f"{self.base_url.replace('/api', '')}/history"
+        try:
+            res = requests.get(url, params={"limit": limit}, headers=self._get_headers(), timeout=8)
+            data = res.json()
+            if res.status_code == 200 and data.get("success"):
+                return True, data
+            return False, {}
+        except Exception as e:
+            return False, {"error": str(e)}
+
+    def submit_feedback(
+        self,
+        recommendation: str,
+        feedback: str,
+        comment: Optional[str] = None,
+        suggestion_id: Optional[int] = None
+    ) -> Tuple[bool, str]:
+        """Calls /feedback to log Accept / Reject / Comment actions."""
+        url = f"{self.base_url.replace('/api', '')}/feedback"
+        payload = {
+            "recommendation": recommendation,
+            "feedback": feedback,
+            "comment": comment,
+            "suggestion_id": suggestion_id
+        }
+        try:
+            res = requests.post(url, json=payload, headers=self._get_headers(), timeout=8)
+            data = res.json()
+            if res.status_code in (200, 201) and data.get("success"):
+                return True, data.get("message", "Feedback recorded successfully")
+            return False, data.get("message", "Failed to record feedback")
+        except Exception as e:
+            return False, f"Error: {str(e)}"
+
+    def get_feedback_stats(self) -> Tuple[bool, Dict[str, Any]]:
+        """Calls /feedback/stats to retrieve pilot suggestion acceptance rate."""
+        url = f"{self.base_url.replace('/api', '')}/feedback/stats"
+        try:
+            res = requests.get(url, headers=self._get_headers(), timeout=8)
+            data = res.json()
+            if res.status_code == 200 and data.get("success"):
+                return True, data
+            return False, {}
+        except Exception as e:
+            return False, {"error": str(e)}
 
 
 # Singleton instance

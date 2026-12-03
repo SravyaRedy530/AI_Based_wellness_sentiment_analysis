@@ -33,7 +33,8 @@ def render_journal_view():
     # -------------------------------------------------------------------
     # 1. Quick Thought Box: Auto-analyzes and auto-saves into MySQL
     # -------------------------------------------------------------------
-    with st.expander("✍️ Express a New Reflection (Auto-Analyzed & Saved to MySQL)", expanded=False):
+    exp_open = st.session_state.get("quick_journal_expanded", True)
+    with st.expander("✍️ Express a New Reflection (Auto-Analyzed & Saved to MySQL)", expanded=exp_open):
         new_thought = st.text_area(
             "What's on your mind today?",
             placeholder="Type your feelings, reflections, or experiences... Clicking Analyze will classify your emotion and save everything into MySQL automatically.",
@@ -50,11 +51,193 @@ def render_journal_view():
             else:
                 with st.spinner("Analyzing emotion with DistilBERT & auto-saving to MySQL..."):
                     ok, msg, data = api_client.analyze_emotion(new_thought.strip())
-                    if ok:
-                        st.success("✔ Analysis complete and automatically saved to MySQL!")
-                        st.rerun()
+                    if ok and data:
+                        st.session_state["journal_latest_result"] = data
+                        st.session_state["emotion_result"] = data
+                        st.session_state["analyzed_thought"] = new_thought.strip()
+                        st.session_state["quick_journal_expanded"] = True
+                        # Clear keyword search to ensure new entry is visible in list below
+                        if "journal_keyword_search" in st.session_state:
+                            st.session_state["journal_keyword_search"] = ""
+                        st.toast("✔ Analysis complete and automatically saved to MySQL!", icon="💾")
+                        st.success("✔ Analysis complete! Your reflection is saved into MySQL. Live AI results presented below:")
                     else:
                         st.error(f"Error: {msg}")
+
+        # -------------------------------------------------------------------
+        # LIVE ANALYSIS RESULTS PRESENTATION (Full 3-Card Grid + Coping Recommendations)
+        # -------------------------------------------------------------------
+        latest_res = st.session_state.get("journal_latest_result")
+        if latest_res:
+            res_emo = latest_res.get("primary_emotion") or latest_res.get("emotion") or "Neutral"
+            res_conf = latest_res.get("confidence_percentage") or round(float(latest_res.get("confidence", 0.0)) * 100, 1)
+            res_sent = latest_res.get("sentiment_label") or latest_res.get("sentiment") or "Neutral"
+            if isinstance(res_sent, dict):
+                res_sent = res_sent.get("label", "Neutral")
+            res_score = latest_res.get("sentiment_score", 0.0)
+            if isinstance(res_score, dict):
+                res_score = res_score.get("compound", 0.0)
+            res_suggs = latest_res.get("suggestions") or []
+            detailed_suggs = latest_res.get("detailed_suggestions") or latest_res.get("personalized_suggestions") or []
+
+            emo_low = str(res_emo).lower()
+            emo_ico = EMOTION_ICONS.get(emo_low, "🌱")
+            emo_col = EMOTION_COLORS.get(emo_low, "#6366f1")
+
+            sent_low = str(res_sent).lower()
+            if sent_low == "positive":
+                sent_col = "#059669"
+                sent_ico = "📈"
+            elif sent_low == "negative":
+                sent_col = "#dc2626"
+                sent_ico = "📉"
+            else:
+                sent_col = "#475569"
+                sent_ico = "⚖️"
+
+            st.markdown("<div style='margin-top: 1.25rem;'></div>", unsafe_allow_html=True)
+            st.markdown("#### 📊 Live AI Emotion Assessment Results")
+
+            # 3-Card Metric Summary Grid
+            rc1, rc2, rc3 = st.columns(3)
+
+            # 1. EMOTION CARD
+            with rc1:
+                st.markdown(
+                    f"""
+                    <div style="background: white; border-radius: 1.15rem; padding: 1.25rem; border: 2px solid {emo_col}; box-shadow: 0 10px 25px -5px rgba(99, 102, 241, 0.12); text-align: center; height: 100%;">
+                        <div style="font-size: 0.78rem; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.35rem;">
+                            🎭 Detected Emotion
+                        </div>
+                        <div style="font-size: 3rem; margin: 0.2rem 0;">{emo_ico}</div>
+                        <div style="font-size: 1.65rem; font-weight: 800; color: {emo_col};">
+                            {res_emo}
+                        </div>
+                        <div style="font-size: 0.8rem; color: #64748b; margin-top: 0.25rem; font-weight: 600;">
+                            Primary Affective State
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                )
+
+            # 2. SENTIMENT CARD
+            with rc2:
+                st.markdown(
+                    f"""
+                    <div style="background: white; border-radius: 1.15rem; padding: 1.25rem; border: 1.5px solid rgba(199, 210, 254, 0.7); box-shadow: 0 10px 25px -5px rgba(99, 102, 241, 0.08); text-align: center; height: 100%;">
+                        <div style="font-size: 0.78rem; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.35rem;">
+                            📊 Sentiment Analysis
+                        </div>
+                        <div style="font-size: 3rem; margin: 0.2rem 0;">{sent_ico}</div>
+                        <div style="font-size: 1.65rem; font-weight: 800; color: {sent_col};">
+                            {res_sent}
+                        </div>
+                        <div style="font-size: 0.88rem; font-weight: 700; color: #1e1b4b; margin-top: 0.25rem;">
+                            Compound Score: <b>{res_score:+.2f}</b>
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                )
+
+            # 3. CONFIDENCE CARD
+            with rc3:
+                st.markdown(
+                    f"""
+                    <div style="background: white; border-radius: 1.15rem; padding: 1.25rem; border: 1.5px solid rgba(199, 210, 254, 0.7); box-shadow: 0 10px 25px -5px rgba(99, 102, 241, 0.08); text-align: center; height: 100%;">
+                        <div style="font-size: 0.78rem; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.35rem;">
+                            🎯 Model Confidence
+                        </div>
+                        <div style="font-size: 3rem; margin: 0.2rem 0;">🎯</div>
+                        <div style="font-size: 1.65rem; font-weight: 800; color: #4338ca;">
+                            {res_conf}%
+                        </div>
+                        <div style="margin: 0.5rem 0 0.2rem 0;">
+                            <div style="background: #e2e8f0; border-radius: 9999px; height: 8px; overflow: hidden;">
+                                <div style="background: linear-gradient(90deg, #6366f1, #a855f7); width: {res_conf}%; height: 100%;"></div>
+                            </div>
+                        </div>
+                        <div style="font-size: 0.75rem; color: #64748b; font-weight: 600;">
+                            DistilBERT Deep Learning
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                )
+
+            # Recommendations section
+            st.markdown("<div style='margin-top: 1rem;'></div>", unsafe_allow_html=True)
+            st.markdown("##### 💡 Milestone 3 Personalized Recommendations:")
+
+            # Feedback records storage
+            if "feedback_records" not in st.session_state:
+                st.session_state["feedback_records"] = {}
+
+            if detailed_suggs:
+                ds_cols = st.columns(len(detailed_suggs))
+                for s_i, s_obj in enumerate(detailed_suggs):
+                    with ds_cols[s_i]:
+                        if isinstance(s_obj, dict):
+                            s_t = s_obj.get("title", "Action")
+                            s_d = s_obj.get("description", "")
+                            s_ic = s_obj.get("icon", "✨")
+                        else:
+                            s_t = str(s_obj)
+                            s_d = f"Targeted coping strategy for {res_emo}."
+                            s_ic = "✨"
+
+                        c_key = f"j_sugg_{s_i}_{s_t[:8]}"
+                        c_stat = st.session_state["feedback_records"].get(c_key)
+                        b_style = "border: 1px solid rgba(199, 210, 254, 0.7);"
+                        stat_label = ""
+                        if c_stat == "accepted":
+                            b_style = "border: 2px solid #10b981; background: #f0fdf4;"
+                            stat_label = '<div style="color: #047857; font-weight: 700; font-size: 0.78rem;">✅ Accepted</div>'
+                        elif c_stat == "rejected":
+                            b_style = "border: 2px solid #ef4444; background: #fef2f2;"
+                            stat_label = '<div style="color: #b91c1c; font-weight: 700; font-size: 0.78rem;">❌ Rejected</div>'
+
+                        st.markdown(
+                            f"""
+                            <div style="background: white; border-radius: 0.85rem; padding: 1rem; {b_style} height: 100%;">
+                                <div style="font-size: 1.5rem; margin-bottom: 0.25rem;">{s_ic}</div>
+                                <div style="font-weight: 800; color: #1e1b4b; font-size: 0.95rem; margin-bottom: 0.25rem;">{s_t}</div>
+                                <div style="font-size: 0.82rem; color: #475569; line-height: 1.45; margin-bottom: 0.35rem;">{s_d}</div>
+                                {stat_label}
+                            </div>
+                            """,
+                            unsafe_allow_html=True
+                        )
+                        fb_c1, fb_c2 = st.columns(2)
+                        with fb_c1:
+                            if st.button("👍 Accept", key=f"j_acc_{c_key}", use_container_width=True):
+                                st.session_state["feedback_records"][c_key] = "accepted"
+                                api_client.submit_feedback(recommendation=f"{s_t}: {s_d}", feedback="accepted")
+                                st.toast(f"✔ Accepted: '{s_t}'", icon="👍")
+                                st.rerun()
+                        with fb_c2:
+                            if st.button("👎 Reject", key=f"j_rej_{c_key}", use_container_width=True):
+                                st.session_state["feedback_records"][c_key] = "rejected"
+                                api_client.submit_feedback(recommendation=f"{s_t}: {s_d}", feedback="rejected")
+                                st.toast(f"Rejected: '{s_t}'", icon="👎")
+                                st.rerun()
+            elif res_suggs:
+                for s_text in res_suggs:
+                    st.markdown(f"• **{s_text}**")
+
+            st.markdown(
+                """
+                <div style="background: #ecfdf5; border: 1.5px solid #a7f3d0; border-radius: 0.75rem; padding: 0.75rem 1rem; margin-top: 1rem; color: #065f46; font-weight: 700; font-size: 0.88rem; display: flex; align-items: center; gap: 0.5rem;">
+                    <span>💾</span> Confirmed: Reflection analyzed and auto-saved to your MySQL database! Scroll below to see it in your archive.
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+
+            if st.button("➕ Express Another Reflection", key="btn_clear_journal_result"):
+                st.session_state["journal_latest_result"] = None
+                st.rerun()
 
     st.markdown("<div style='margin-top: 1rem;'></div>", unsafe_allow_html=True)
 
@@ -107,14 +290,40 @@ def render_journal_view():
         sort_by=sort_choices[selected_sort]
     )
 
-    st.markdown(
-        f"""
-        <div style="color: #64748b; font-size: 0.88rem; font-weight: 600; margin: 0.25rem 0 1rem 0;">
-            Displaying <b style="color: #4338ca;">{len(entries)}</b> recorded reflections from MySQL database
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
+    # Display filter match status
+    is_filtered = bool(search_query.strip()) or (selected_emotion and selected_emotion != "All")
+    if is_filtered:
+        if entries:
+            st.markdown(
+                f"""
+                <div style="background: #ecfdf5; border: 1.5px solid #a7f3d0; border-radius: 0.65rem; padding: 0.6rem 0.9rem; color: #065f46; font-size: 0.88rem; font-weight: 700; margin: 0.35rem 0 1rem 0; display: flex; justify-content: space-between; align-items: center;">
+                    <div>✅ <b>{len(entries)}</b> matching record(s) found in MySQL database for filter: <code>keyword='{search_query}' | emotion='{selected_emotion}'</code></div>
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+        else:
+            st.markdown(
+                f"""
+                <div style="background: #fef2f2; border: 1.5px solid #fecaca; border-radius: 0.65rem; padding: 0.6rem 0.9rem; color: #991b1b; font-size: 0.88rem; font-weight: 700; margin: 0.35rem 0 0.5rem 0;">
+                    ❌ <b>0 records found</b> in MySQL database matching: <code>keyword='{search_query}' | emotion='{selected_emotion}'</code>.
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+            if st.button("🔄 Reset Filters & Show All Records", key="btn_reset_filters_top"):
+                st.session_state["journal_keyword_search"] = ""
+                st.session_state["journal_emotion_filter"] = "All"
+                st.rerun()
+    else:
+        st.markdown(
+            f"""
+            <div style="color: #64748b; font-size: 0.88rem; font-weight: 600; margin: 0.25rem 0 1rem 0;">
+                Displaying all <b style="color: #4338ca;">{len(entries)}</b> recorded reflections from MySQL database
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
 
     # -------------------------------------------------------------------
     # CSV EXPORT SECTION
@@ -190,7 +399,10 @@ def render_journal_view():
     # - Delete button
     # -------------------------------------------------------------------
     if not entries:
-        st.info("No journal reflections found matching your criteria. Express a thought above to auto-save your first entry to MySQL!")
+        if is_filtered:
+            st.info(f"💡 No reflections matching keyword '{search_query}' and emotion '{selected_emotion}'. Use the button above to reset your filters.")
+        else:
+            st.info("No journal reflections found in MySQL yet. Express a thought above to auto-save your first entry to MySQL!")
     else:
         for entry in entries:
             entry_id = entry.get("id")

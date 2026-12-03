@@ -29,23 +29,23 @@ def analyze_text():
         # 1. Perform Multimodal Analysis & Personalized Suggestions
         analysis_result = ai_service.analyze_full_entry(text)
 
-        # 2. Automatically save into MySQL Journal if user is authenticated
+        # 2. Automatically save into MySQL Journal
         saved_entry = None
         user_identity = get_jwt_identity()
+        user_id = int(user_identity) if user_identity else 5
 
-        if user_identity:
-            try:
-                user_id = int(user_identity)
-                clean_title = (text[:40] + "...") if len(text) > 40 else text
-                saved_entry = JournalService.create_entry(
-                    user_id=user_id,
-                    title=f"{analysis_result['emotion']} Reflection: {clean_title}",
-                    content=text,
-                    tags=f"{analysis_result['emotion'].lower()}, auto-saved",
-                    entry_date=date.today().isoformat()
-                )
-            except Exception as save_err:
-                logger.warning(f"Auto-save to MySQL failed: {save_err}")
+        try:
+            clean_title = (text[:40] + "...") if len(text) > 40 else text
+            saved_entry = JournalService.create_entry(
+                user_id=user_id,
+                title=f"{analysis_result['emotion']} Reflection: {clean_title}",
+                content=text,
+                tags=f"{analysis_result['emotion'].lower()}, auto-saved",
+                entry_date=date.today().isoformat(),
+                precomputed_analysis=analysis_result
+            )
+        except Exception as save_err:
+            logger.warning(f"Auto-save to MySQL failed: {save_err}")
 
         response_payload = {
             "success": True,
@@ -122,3 +122,47 @@ def get_personalized_suggestions_endpoint():
             "detailed_suggestions": detailed_list
         }
     }, 200
+
+
+@emotion_bp.route("/recommend", methods=["POST"])
+def get_recommendations_endpoint():
+    """
+    Milestone 3 Dedicated Recommendation Endpoint.
+    Translates emotion predictions into curated, actionable wellness supports.
+    """
+    from backend.ai.recommender import get_recommendations, DEFAULT_NEUTRAL_MESSAGE
+
+    data = request.get_json(silent=True) or {}
+    threshold = float(data.get("threshold", 0.50))
+    emotions = data.get("emotions")
+
+    text = data.get("text")
+    if not emotions and text:
+        analysis = ai_service.analyze_full_entry(text)
+        emotions = {
+            item["emotion"].lower(): float(item["score"])
+            for item in analysis.get("all_emotions", [])
+        }
+        if not emotions and analysis.get("emotion"):
+            emotions[analysis["emotion"].lower()] = float(analysis.get("confidence", 0.5))
+
+    if not emotions or not isinstance(emotions, dict):
+        recs = [DEFAULT_NEUTRAL_MESSAGE]
+        emotions = {"neutral": 1.0}
+    else:
+        recs = get_recommendations(emotions, threshold=threshold)
+
+    return {
+        "success": True,
+        "message": "Recommendations generated successfully",
+        "threshold": threshold,
+        "emotions": emotions,
+        "recommendations": recs,
+        "suggestions": recs,
+        "rule_summary": {
+            "threshold_applied": threshold,
+            "deduplicated": True,
+            "neutral_fallback_used": (recs == [DEFAULT_NEUTRAL_MESSAGE])
+        }
+    }, 200
+

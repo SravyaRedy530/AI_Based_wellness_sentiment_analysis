@@ -59,35 +59,93 @@ def render_sidebar(user: Optional[Dict[str, Any]] = None) -> str:
                 unsafe_allow_html=True
             )
 
-        # Navigation Options requested by user:
-        # Overview, Analyze Text, My Journal, Insights, My Profile
-        page_map = {
-            "🏠 Overview": "Overview",
-            "✨ Analyze Text": "Analyze Text",
-            "📖 My Journal": "My Journal",
-            "📊 Insights": "Insights",
-            "👤 My Profile": "My Profile"
-        }
+        # -------------------------------------------------------------------
+        # Role & Portal State Determination
+        # -------------------------------------------------------------------
+        is_admin_mode = (st.session_state.get("current_page") == "Admin Dashboard")
 
-        pages = list(page_map.keys())
+        if is_admin_mode:
+            # Dedicated Administrator Console Sidebar
+            st.markdown(
+                """
+                <div style="background: rgba(99, 102, 241, 0.2); border: 1.5px solid rgba(168, 85, 247, 0.45); border-radius: 0.95rem; padding: 1rem; margin-bottom: 1.25rem;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem;">
+                        <div style="font-size: 0.78rem; font-weight: 800; color: #c7d2fe; text-transform: uppercase; letter-spacing: 0.08em; display: flex; align-items: center; gap: 0.4rem;">
+                            <span>🛡️</span> ADMIN CONSOLE
+                        </div>
+                        <span style="background: #10b981; color: #064e3b; font-size: 0.65rem; font-weight: 800; padding: 0.15rem 0.5rem; border-radius: 9999px;">
+                            ONLINE
+                        </span>
+                    </div>
+                    <div style="font-size: 0.76rem; color: #cbd5e1; line-height: 1.4;">
+                        Live Administrative Telemetry: User Adoption, Model Performance, Acceptance Formulas & Audit Trails.
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
 
-        # Determine current selection
-        current_selection = st.session_state.get("current_page", "Overview")
-        default_index = 0
-        for idx, (display_label, pure_name) in enumerate(page_map.items()):
-            if current_selection == pure_name or current_selection == display_label:
-                default_index = idx
-                break
+            if st.button("⬅️ Exit Admin & Return to Journal", use_container_width=True, type="primary", key="btn_exit_admin_sidebar"):
+                st.session_state["current_page"] = "Overview"
+                st.rerun()
 
-        selected_label = st.radio(
-            "Navigation",
-            options=pages,
-            index=default_index,
-            label_visibility="collapsed"
-        )
+            selected_page = "Admin Dashboard"
 
-        selected_page = page_map[selected_label]
-        st.session_state["current_page"] = selected_page
+        else:
+            # Standard Employee Navigation (Admin Dashboard completely removed from this radio list)
+            page_map = {
+                "🏠 Overview": "Overview",
+                "✨ Analyze Text": "Analyze Text",
+                "📖 My Journal": "My Journal",
+                "📊 Insights": "Insights",
+                "👤 My Profile": "My Profile"
+            }
+
+            pages = list(page_map.keys())
+
+            # Determine current selection
+            current_selection = st.session_state.get("current_page", "Overview")
+            default_index = 0
+            for idx, (display_label, pure_name) in enumerate(page_map.items()):
+                if current_selection == pure_name or current_selection == display_label:
+                    default_index = idx
+                    break
+
+            selected_label = st.radio(
+                "Navigation",
+                options=pages,
+                index=default_index,
+                label_visibility="collapsed"
+            )
+
+            selected_page = page_map[selected_label]
+            st.session_state["current_page"] = selected_page
+
+            # ---------------------------------------------------------------
+            # Separate Dedicated Admin Dashboard Portal Trigger
+            # ---------------------------------------------------------------
+            st.markdown(
+                """
+                <div style="margin-top: 1.5rem; padding: 0.85rem; background: rgba(30, 27, 75, 0.65); border: 1.5px solid rgba(139, 92, 246, 0.35); border-radius: 0.85rem;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.35rem;">
+                        <span style="font-size: 0.72rem; font-weight: 800; color: #a5b4fc; text-transform: uppercase; letter-spacing: 0.06em;">
+                            🛡️ Administrator
+                        </span>
+                        <span style="font-size: 0.65rem; background: rgba(79, 70, 229, 0.5); color: #c7d2fe; padding: 0.1rem 0.4rem; border-radius: 0.25rem; font-weight: 700;">
+                            SEPARATE PORTAL
+                        </span>
+                    </div>
+                    <div style="font-size: 0.73rem; color: #94a3b8; line-height: 1.35; margin-bottom: 0.6rem;">
+                        Milestone 3 SLA metrics, formula scores, audit logs & feedback archive.
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+
+            if st.button("🛡️ Open Separate Admin Dashboard", use_container_width=True, type="secondary", key="btn_open_admin_portal"):
+                st.session_state["current_page"] = "Admin Dashboard"
+                st.rerun()
 
         # Weekly Mindfulness Target Progress Bar
         st.markdown(

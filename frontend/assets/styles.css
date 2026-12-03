@@ -37,6 +37,10 @@ footer { visibility: hidden; }
 header[data-testid="stHeader"] {
     background: transparent !important;
 }
+/* Hide duplicate native Streamlit multipage navigation list */
+[data-testid="stSidebarNav"] {
+    display: none !important;
+}
 
 /* Main Content Container Padding */
 .main .block-container {

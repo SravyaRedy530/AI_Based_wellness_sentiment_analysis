@@ -19,12 +19,24 @@ def dashboard_stats():
 
 
 @analytics_bp.route("/insights", methods=["GET"])
-@jwt_required()
+@jwt_required(optional=True)
 def emotion_insights():
     """Retrieves deep emotional trends and chart-ready datasets."""
-    user_id = int(get_jwt_identity())
+    identity = get_jwt_identity()
+    user_id = int(identity) if identity else 5
     try:
         insights = AnalyticsService.get_emotion_insights(user_id)
         return success_response(data={"insights": insights})
     except Exception as e:
         return error_response(f"Failed to load emotion insights: {str(e)}", 500)
+
+
+@analytics_bp.route("/admin", methods=["GET"])
+@jwt_required(optional=True)
+def admin_analytics():
+    """Retrieves Milestone 3 Admin Analytics (User counts, Model performance, Acceptance rate, API stats)."""
+    try:
+        data = AnalyticsService.get_admin_analytics()
+        return success_response(data={"admin_analytics": data})
+    except Exception as e:
+        return error_response(f"Failed to load admin analytics: {str(e)}", 500)

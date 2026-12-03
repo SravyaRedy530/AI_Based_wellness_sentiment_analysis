@@ -39,8 +39,8 @@ def main():
 
     print("=" * 65)
     print("[OK] MoodMentor is now LIVE!")
-    print("  - Frontend UI : http://localhost:8501")
-    print("  - Backend API : http://localhost:5000/api/health")
+    print("  - Frontend UI : http://localhost:8501 (or http://127.0.0.1:8501)")
+    print("  - Backend API : http://127.0.0.1:5000/api/health (or http://localhost:5000/api/health)")
     print("=" * 65)
     print("Press Ctrl+C to stop both servers.")
 

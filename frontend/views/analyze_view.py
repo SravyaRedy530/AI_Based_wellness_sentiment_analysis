@@ -37,6 +37,10 @@ def render_analyze_view():
         badge="🧠 REAL-TIME AI EMOTION ANALYZER"
     )
 
+    # Initialize analyzer text in session state if not set
+    if "analyzer_thought_input" not in st.session_state:
+        st.session_state["analyzer_thought_input"] = st.session_state.get("analyzer_input", "")
+
     # -------------------------------------------------------------------
     # Quick Emotion Example Fillers
     # -------------------------------------------------------------------
@@ -52,37 +56,80 @@ def render_analyze_view():
     for i, (label, text_sample) in enumerate(EXAMPLE_THOUGHTS.items()):
         with cols[i]:
             if st.button(label, key=f"ex_btn_{i}", use_container_width=True):
-                st.session_state["analyzer_input"] = text_sample
+                st.session_state["analyzer_thought_input"] = text_sample
+                st.rerun()
 
-    current_text = st.session_state.get("analyzer_input", "")
+    # -------------------------------------------------------------------
+    # Milestone 3 Recommendation Threshold Configuration
+    # -------------------------------------------------------------------
+    col_input, col_thresh = st.columns([3, 1.2])
+    with col_thresh:
+        recom_threshold = st.slider(
+            "🎯 Recommendation Threshold (score >= τ):",
+            min_value=0.10,
+            max_value=0.90,
+            value=0.50,
+            step=0.05,
+            help="Colab Rule: Only emotions with confidence score >= threshold trigger curated suggestions. If none cross, a neutral message is displayed."
+        )
+        st.caption(f"Rule: Active threshold is **{recom_threshold:.2f}** (Default: 0.50)")
 
     # -------------------------------------------------------------------
     # 1. Streamlit Textarea Input
     # -------------------------------------------------------------------
-    st.markdown("<div style='margin-top: 0.75rem;'></div>", unsafe_allow_html=True)
-    user_thoughts = st.text_area(
-        "Enter your thoughts or daily reflection:",
-        value=current_text,
-        height=140,
-        placeholder="Type how you are feeling right now, what happened today, or what is occupying your mind..."
-    )
+    with col_input:
+        user_thoughts = st.text_area(
+            "Enter your thoughts or daily reflection:",
+            key="analyzer_thought_input",
+            height=130,
+            placeholder="Type how you are feeling right now, what happened today, or what is occupying your mind..."
+        )
 
-    btn_col1, btn_col2 = st.columns([1.2, 3])
+    btn_col1, btn_col2, btn_col3 = st.columns([1.3, 1.3, 2.5])
     with btn_col1:
         analyze_clicked = st.button("✨ Analyze Emotion", type="primary", use_container_width=True)
+    with btn_col2:
+        error_demo_clicked = st.button("⚠️ Test Error & Recovery", help="Simulate invalid input to demonstrate error handling & recovery path (Slide 14)", use_container_width=True)
+
+    # Error Demo handling (Slide 14 requirement)
+    if error_demo_clicked:
+        st.session_state["show_error_demo"] = True
+        st.rerun()
+
+    if st.session_state.get("show_error_demo"):
+        st.markdown(
+            """
+            <div style="background: #fef2f2; border: 1.5px solid #ef4444; border-radius: 0.75rem; padding: 1rem; margin: 1rem 0;">
+                <div style="color: #991b1b; font-weight: 700; font-size: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+                    <span>⚠️</span> Milestone 3 Error Case Demonstration (Input Validation Fault)
+                </div>
+                <div style="color: #7f1d1d; font-size: 0.88rem; margin: 0.5rem 0;">
+                    <b>Triggered Error:</b> <code>HTTP 400 Bad Request - 'Please enter some text to analyze.'</code><br>
+                    <b>Graceful Recovery Path:</b> MoodMentor validates payload boundaries before invoking neural pipelines, catches invalid states, and offers a safe reset path.
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+        if st.button("🔄 Recover & Clear Error State"):
+            st.session_state["show_error_demo"] = False
+            st.session_state["analyzer_thought_input"] = ""
+            st.toast("✔ System restored cleanly to nominal state!", icon="🌿")
+            st.rerun()
 
     # -------------------------------------------------------------------
     # 2. Call Flask API & Process Response
     # -------------------------------------------------------------------
     if analyze_clicked:
-        if not user_thoughts or not user_thoughts.strip():
+        input_text = (user_thoughts or st.session_state.get("analyzer_thought_input", "")).strip()
+        if not input_text:
             st.warning("Please enter some thoughts before clicking Analyze.")
         else:
             with st.spinner("Classifying emotion and analyzing sentiment via Flask API..."):
-                success, msg, data = api_client.analyze_emotion(user_thoughts.strip())
+                success, msg, data = api_client.analyze_emotion(input_text)
                 if success and data:
                     st.session_state["emotion_result"] = data
-                    st.session_state["analyzed_thought"] = user_thoughts.strip()
+                    st.session_state["analyzed_thought"] = input_text
                     if data.get("auto_saved"):
                         st.toast("✔ Automatically saved to My Journal in MySQL!", icon="💾")
                         st.success("✔ Emotion analyzed and automatically saved to My Journal in MySQL!")
@@ -200,19 +247,21 @@ def render_analyze_view():
         st.markdown("<div style='margin-top: 1.75rem;'></div>", unsafe_allow_html=True)
 
         # -------------------------------------------------------------------
-        # 4. PERSONALIZED SUGGESTIONS CARDS
+        # 4. PERSONALIZED SUGGESTIONS CARDS & MILESTONE 3 FEEDBACK ACTIONS
         # -------------------------------------------------------------------
-        st.markdown(f"### 🎯 Personalized Suggestions for {emotion}")
+        st.markdown(f"### 🎯 Personalized Suggestions & Feedback Actions")
+        st.caption(
+            "💡 **Milestone 3 Recommender Rule:** Emotions with confidence >= "
+            f"**{recom_threshold:.2f}** trigger targeted coping strategies. Duplicate recommendations are automatically eliminated."
+        )
 
+        # Retrieve suggestions from response or re-query /recommend endpoint with custom threshold
         simple_suggs = res.get("suggestions", [])
         detailed_suggs = res.get("detailed_suggestions") or res.get("personalized_suggestions", [])
 
-        if simple_suggs:
-            pills_html = " ".join([
-                f'<span class="suggestion-pill">✔ {s}</span>'
-                for s in simple_suggs
-            ])
-            st.markdown(f"<div style='margin-bottom: 1rem;'>{pills_html}</div>", unsafe_allow_html=True)
+        # Session state feedback storage
+        if "feedback_records" not in st.session_state:
+            st.session_state["feedback_records"] = {}
 
         if detailed_suggs:
             sugg_cols = st.columns(len(detailed_suggs))
@@ -229,9 +278,21 @@ def render_analyze_view():
                         s_desc = f"Action step tailored for emotional state: {emotion}."
                         s_cat = "Activity"
 
+                    card_key = f"sugg_{idx}_{s_title[:10]}"
+                    current_status = st.session_state["feedback_records"].get(card_key)
+
+                    status_html = ""
+                    border_style = "border: 1px solid rgba(199, 210, 254, 0.7);"
+                    if current_status == "accepted":
+                        status_html = '<div style="color: #047857; font-weight: 700; font-size: 0.8rem; margin-top: 0.5rem;">✅ Accepted</div>'
+                        border_style = "border: 2px solid #10b981; background: #f0fdf4;"
+                    elif current_status == "rejected":
+                        status_html = '<div style="color: #b91c1c; font-weight: 700; font-size: 0.8rem; margin-top: 0.5rem;">❌ Rejected</div>'
+                        border_style = "border: 2px solid #ef4444; background: #fef2f2;"
+
                     st.markdown(
                         f"""
-                        <div style="background: white; border-radius: 1rem; padding: 1.25rem; border: 1px solid rgba(199, 210, 254, 0.7); box-shadow: 0 4px 12px rgba(79, 70, 229, 0.06); height: 100%;">
+                        <div style="background: white; border-radius: 1rem; padding: 1.25rem; {border_style} box-shadow: 0 4px 12px rgba(79, 70, 229, 0.06); height: 100%;">
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
                                 <span style="font-size: 1.8rem;">{s_icon}</span>
                                 <span style="font-size: 0.72rem; color: #047857; background: #ecfdf5; padding: 0.2rem 0.55rem; border-radius: 9999px; font-weight: 700; border: 1px solid #a7f3d0;">
@@ -244,10 +305,62 @@ def render_analyze_view():
                             <div style="font-size: 0.88rem; color: #475569; line-height: 1.55;">
                                 {s_desc}
                             </div>
+                            {status_html}
                         </div>
                         """,
                         unsafe_allow_html=True
                     )
+
+                    # Interactive Accept / Reject / Comment Actions (Colab Batch_04 requirement)
+                    fb_col1, fb_col2 = st.columns(2)
+                    with fb_col1:
+                        if st.button("👍 Accept", key=f"btn_accept_{card_key}", use_container_width=True):
+                            st.session_state["feedback_records"][card_key] = "accepted"
+                            success, msg = api_client.submit_feedback(
+                                recommendation=f"{s_title}: {s_desc}",
+                                feedback="accepted"
+                            )
+                            st.toast(f"✔ Suggestion accepted: '{s_title}'!", icon="👍")
+                            st.rerun()
+
+                    with fb_col2:
+                        if st.button("👎 Reject", key=f"btn_reject_{card_key}", use_container_width=True):
+                            st.session_state["feedback_records"][card_key] = "rejected"
+                            success, msg = api_client.submit_feedback(
+                                recommendation=f"{s_title}: {s_desc}",
+                                feedback="rejected"
+                            )
+                            st.toast(f"Suggestion rejected: '{s_title}'", icon="👎")
+                            st.rerun()
+
+        # Simple Colab Curated suggestions list with single-click feedback
+        if simple_suggs:
+            st.markdown("<div style='margin-top: 1rem;'></div>", unsafe_allow_html=True)
+            st.markdown("##### 📋 Curated Recommender Actions (Colab Dictionary):")
+            for s_idx, s_text in enumerate(simple_suggs):
+                s_key = f"simple_sugg_{s_idx}"
+                s_status = st.session_state["feedback_records"].get(s_key)
+                
+                sc1, sc2, sc3 = st.columns([3.5, 0.8, 0.8])
+                with sc1:
+                    status_badge = ""
+                    if s_status == "accepted":
+                        status_badge = " <span style='color: #059669; font-weight: 700;'>[Accepted ✅]</span>"
+                    elif s_status == "rejected":
+                        status_badge = " <span style='color: #dc2626; font-weight: 700;'>[Rejected ❌]</span>"
+                    st.markdown(f"• **{s_text}**{status_badge}", unsafe_allow_html=True)
+                with sc2:
+                    if st.button("Accept", key=f"sim_acc_{s_idx}", use_container_width=True):
+                        st.session_state["feedback_records"][s_key] = "accepted"
+                        api_client.submit_feedback(recommendation=s_text, feedback="accepted")
+                        st.toast(f"Accepted: {s_text}", icon="✅")
+                        st.rerun()
+                with sc3:
+                    if st.button("Reject", key=f"sim_rej_{s_idx}", use_container_width=True):
+                        st.session_state["feedback_records"][s_key] = "rejected"
+                        api_client.submit_feedback(recommendation=s_text, feedback="rejected")
+                        st.toast(f"Rejected: {s_text}", icon="❌")
+                        st.rerun()
 
         # Full emotion vector breakdown chart with progress bars
         analysis_dict = res.get("analysis", {})
