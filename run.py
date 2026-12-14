@@ -25,8 +25,18 @@ def main():
         env=os.environ.copy()
     )
 
-    # Allow Flask backend to initialize
-    time.sleep(2)
+    # Wait until Flask backend finishes loading AI models and binds to port 5000
+    import urllib.request
+    print("[*] Waiting for Flask backend (DistilBERT + KeyBERT warmup, ~25-40s)...")
+    for _ in range(60):
+        if backend_proc.poll() is not None:
+            break
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:5000/api/health", timeout=1) as resp:
+                if resp.status == 200:
+                    break
+        except Exception:
+            time.sleep(1)
 
     # 2. Start Streamlit Frontend
     frontend_script = os.path.join(base_dir, "frontend", "app.py")

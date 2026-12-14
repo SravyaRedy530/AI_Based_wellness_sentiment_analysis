@@ -108,6 +108,7 @@ class APIClient:
         sentiment: str = "",
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
+        confidence: str = "",
         sort_by: str = "date_desc"
     ) -> Tuple[bool, list]:
         """Retrieves filtered journal entries."""
@@ -116,6 +117,7 @@ class APIClient:
             "search": search,
             "emotion": emotion,
             "sentiment": sentiment,
+            "confidence": confidence,
             "sort_by": sort_by
         }
         if start_date:
@@ -228,6 +230,17 @@ class APIClient:
         except Exception:
             return False, None
 
+    def export_pdf_data(self) -> Tuple[bool, Optional[bytes]]:
+        """Downloads user journal & emotion summary as a PDF report."""
+        url = f"{self.base_url}/journal/export/pdf"
+        try:
+            res = requests.get(url, headers=self._get_headers(), timeout=20)
+            if res.status_code == 200:
+                return True, res.content
+            return False, None
+        except Exception:
+            return False, None
+
     def update_profile(
         self,
         full_name: str,
@@ -235,9 +248,11 @@ class APIClient:
         preferred_support_style: Optional[str] = None,
         theme: Optional[str] = None,
         bio: Optional[str] = None,
-        wellness_goal: Optional[str] = None
+        wellness_goal: Optional[str] = None,
+        consent_given: Optional[bool] = None,
+        analytics_opt_out: Optional[bool] = None
     ) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
-        """Updates user profile information, email, preferred support style, and theme."""
+        """Updates user profile information, email, preferred support style, theme, and privacy consent."""
         url = f"{self.base_url}/user/profile"
         payload = {
             "full_name": full_name,
@@ -247,6 +262,10 @@ class APIClient:
             "bio": bio,
             "wellness_goal": wellness_goal
         }
+        if consent_given is not None:
+            payload["consent_given"] = bool(consent_given)
+        if analytics_opt_out is not None:
+            payload["analytics_opt_out"] = bool(analytics_opt_out)
         try:
             res = requests.put(url, json=payload, headers=self._get_headers(), timeout=10)
             data = res.json()

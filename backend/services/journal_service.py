@@ -161,7 +161,8 @@ class JournalService:
         sentiment_filter: str = "",
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
-        sort_by: str = "date_desc"
+        sort_by: str = "date_desc",
+        confidence_filter: str = ""
     ) -> List[Dict[str, Any]]:
         """Retrieves and filters journal entries for a given user."""
         query = JournalEntry.query.filter_by(user_id=user_id)
@@ -216,6 +217,17 @@ class JournalService:
                 query = query.filter(EmotionLog.sentiment_compound <= -0.05)
             elif sf == "neutral":
                 query = query.filter(EmotionLog.sentiment_compound > -0.05, EmotionLog.sentiment_compound < 0.05)
+
+        # Confidence / uncertainty filter (Milestone 4)
+        if confidence_filter and confidence_filter.lower() != "all":
+            cf = confidence_filter.lower()
+            if not has_emotion_join:
+                query = query.outerjoin(EmotionLog, JournalEntry.id == EmotionLog.journal_id)
+                has_emotion_join = True
+            if cf in ("uncertain", "low"):
+                query = query.filter(EmotionLog.emotion_confidence < 0.55)
+            elif cf == "high":
+                query = query.filter(EmotionLog.emotion_confidence >= 0.75)
 
         # Sorting
         if sort_by == "date_asc":
@@ -297,13 +309,71 @@ class JournalService:
 
     @staticmethod
     def delete_entry(entry_id: int, user_id: int) -> bool:
-        """Deletes a journal entry belonging to the user."""
+        """
+        Deletes a journal entry belonging to the user and purges all linked
+        sensitive text from emotion logs, emotion results, and audit trails.
+        """
+        from backend.models.emotion_log import EmotionResult
+
         entry = JournalEntry.query.filter_by(id=entry_id, user_id=user_id).first()
         if not entry:
             return False
+
+        # Explicitly scrub & remove sensitive dependent records before removing journal entry
+        AuditTrail.query.filter_by(journal_id=entry_id, user_id=user_id).delete()
+        EmotionResult.query.filter_by(journal_id=entry_id, user_id=user_id).delete()
+        EmotionLog.query.filter_by(journal_id=entry_id, user_id=user_id).delete()
         db.session.delete(entry)
         db.session.commit()
         return True
+
+    @staticmethod
+    def delete_user_data(user_id: int) -> None:
+        """Purges all sensitive journal, emotion, suggestion, feedback, and audit records for a user."""
+        from backend.models.emotion_log import EmotionResult
+        from backend.models.report import SummarizedReport
+        from backend.models.suggestion import SuggestionFeedback
+
+        AuditTrail.query.filter_by(user_id=user_id).delete()
+        SuggestionFeedback.query.filter_by(user_id=user_id).delete()
+        Suggestion.query.filter_by(user_id=user_id).delete()
+        SummarizedReport.query.filter_by(user_id=user_id).delete()
+        EmotionResult.query.filter_by(user_id=user_id).delete()
+        EmotionLog.query.filter_by(user_id=user_id).delete()
+        JournalEntry.query.filter_by(user_id=user_id).delete()
+
+    @staticmethod
+    def export_pdf_data(user_id: int) -> bytes:
+        """Exports user's journal entries and emotion telemetry as a multi-page PDF report."""
+        from moodmentor.exporter import generate_pdf_report
+        from moodmentor.safety import assess_confidence
+
+        user = db.session.get(User, user_id)
+        user_label = (user.fullname or user.username or user.email) if user else f"User #{user_id}"
+        entries = JournalService.get_entries(user_id=user_id, sort_by="date_desc")
+
+        formatted: List[Dict[str, Any]] = []
+        for e in entries:
+            elog = e.get("analysis") or {}
+            conf_raw = float(elog.get("emotion_confidence") or 0.0)
+            unc = assess_confidence(conf_raw, elog.get("all_emotions") or [])
+            sent_obj = elog.get("sentiment") or {}
+            formatted.append({
+                "date": e.get("entry_date", ""),
+                "emotion": elog.get("primary_emotion", "Neutral"),
+                "sentiment": sent_obj.get("label", "Neutral"),
+                "text": e.get("content", ""),
+                "confidence": conf_raw,
+                "confidence_percentage": elog.get("confidence_percentage", round(conf_raw * 100, 1)),
+                "is_uncertain": unc["is_uncertain"],
+                "recommendations": elog.get("coping_suggestion", ""),
+            })
+
+        return generate_pdf_report(
+            records=formatted,
+            title="MoodMentor Personal Wellness & Emotion Report",
+            user_label=user_label,
+        )
 
     @staticmethod
     def export_journal_csv(user_id: int) -> str:
@@ -401,16 +471,22 @@ class JournalService:
         search: str = "",
         emotion: str = "",
         sentiment: str = "",
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        confidence_filter: str = "",
         sort_by: str = "date_desc",
         page: int = 1,
         per_page: int = 50
     ) -> Dict[str, Any]:
-        """Retrieves user's journal entries with search, emotion filter, sorting, and pagination."""
+        """Retrieves user's journal entries with search, emotion, sentiment, date, confidence filtering, and pagination."""
         all_entries = JournalService.get_entries(
             user_id=user_id,
             search_query=search,
             emotion_filter=emotion,
             sentiment_filter=sentiment,
+            start_date=start_date,
+            end_date=end_date,
+            confidence_filter=confidence_filter,
             sort_by=sort_by
         )
         # Add convenient top-level fields for REST clients

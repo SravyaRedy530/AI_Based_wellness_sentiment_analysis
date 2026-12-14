@@ -1,0 +1,29 @@
+{
+  "n_entries": 500,
+  "batch_size": 32,
+  "transformer_loaded": true,
+  "model_name": "bhadresh-savani/distilbert-base-uncased-emotion",
+  "init_seconds": 37.056,
+  "inference_seconds": 12.023,
+  "export_seconds": 0.017,
+  "total_seconds": 49.096,
+  "entries_per_second": 41.59,
+  "target_seconds": 120.0,
+  "target_passed": true,
+  "emotion_distribution": {
+    "Joy": 100,
+    "Fear": 50,
+    "Sadness": 100,
+    "Anger": 150,
+    "Love": 50,
+    "Surprise": 50
+  },
+  "uncertain_predictions": 0,
+  "safety_alerts": 0,
+  "environment": {
+    "python_version": "3.13.5",
+    "os": "Windows 11",
+    "machine": "AMD64",
+    "cpu_count": 12
+  }
+}

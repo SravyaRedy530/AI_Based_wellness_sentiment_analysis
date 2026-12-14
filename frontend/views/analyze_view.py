@@ -37,6 +37,16 @@ def render_analyze_view():
         badge="🧠 REAL-TIME AI EMOTION ANALYZER"
     )
 
+    # Responsible-Use Non-Clinical Notice (Milestone 4 Guardrail)
+    st.markdown(
+        """
+        <div style="background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 0.75rem; padding: 0.65rem 1rem; margin-bottom: 1rem; font-size: 0.84rem; color: #3730a3; font-weight: 600;">
+            ℹ️ <b>Wellness Reflection Notice:</b> MoodMentor treats emotion inference as probabilistic support for self-reflection only. It is not a medical diagnosis or clinical assessment.
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
     # Initialize analyzer text in session state if not set
     if "analyzer_thought_input" not in st.session_state:
         st.session_state["analyzer_thought_input"] = st.session_state.get("analyzer_input", "")
@@ -157,6 +167,39 @@ def render_analyze_view():
         confidence_pct = res.get("confidence_percentage", round(float(confidence) * 100, 1))
 
         recommendations = res.get("recommendations") or res.get("coping_suggestion", "")
+        uncertainty_info = res.get("uncertainty") or {}
+        is_uncertain = bool(res.get("is_uncertain") or uncertainty_info.get("is_uncertain"))
+        safety_alert = res.get("safety_alert") or {}
+
+        # Urgent Safety Escalation Guardrail (Human Support)
+        if safety_alert.get("escalation_required"):
+            st.markdown(
+                f"""
+                <div style="background: #fef2f2; border: 2px solid #dc2626; border-radius: 1rem; padding: 1.25rem; margin: 1rem 0;">
+                    <div style="font-size: 1.08rem; font-weight: 800; color: #991b1b; margin-bottom: 0.45rem;">
+                        🆘 Immediate Human Support Available
+                    </div>
+                    <p style="color: #7f1d1d; font-size: 0.92rem; margin: 0 0 0.65rem 0; line-height: 1.5;">
+                        {safety_alert.get("message", "Please consider reaching out to human support right away.")}
+                    </p>
+                    <ul style="color: #7f1d1d; font-size: 0.88rem; margin: 0; padding-left: 1.25rem; line-height: 1.6;">
+                        <li><b>988 Suicide &amp; Crisis Lifeline:</b> Call or text <b>988</b> (US/Canada, 24/7 free &amp; confidential)</li>
+                        <li><b>Crisis Text Line:</b> Text <b>HOME</b> to <b>741741</b></li>
+                        <li><b>Workplace / Personal Support:</b> Reach out to your Employee Assistance Program (EAP) or a trusted person</li>
+                        <li><b>International:</b> <a href="https://findahelpline.com" target="_blank">findahelpline.com</a></li>
+                    </ul>
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+
+        # Low-Confidence Uncertainty Warning (Calibration Guardrail)
+        if is_uncertain:
+            unc_note = uncertainty_info.get(
+                "uncertainty_note",
+                f"Low or ambiguous model confidence ({confidence_pct}%). Treat this emotion prediction tentatively."
+            )
+            st.warning(f"⚠️ **Uncertain Emotion Inference:** {unc_note}")
 
         emo_lower = emotion.lower()
         emo_icon = EMOTION_ICONS.get(emo_lower, "🌱")

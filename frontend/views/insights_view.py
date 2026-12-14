@@ -453,6 +453,47 @@ def render_admin_dashboard_content():
     else:
         st.info("No feedback entries submitted yet.")
 
+    # ---------------------------------------------------------------
+    # MILESTONE 4: MODEL QUALITY, SPLIT METRICS & GUARDRAILS
+    # ---------------------------------------------------------------
+    st.markdown("<div style='margin-top: 1.5rem;'></div>", unsafe_allow_html=True)
+    st.markdown("### 🛡️ Model Quality, Calibration Limits & Responsible-Use Guardrails")
+    q_col1, q_col2 = st.columns(2)
+    with q_col1:
+        st.markdown(
+            """
+            <div style="background: white; border-radius: 1rem; padding: 1.25rem; border: 1.5px solid rgba(199, 210, 254, 0.8); height: 100%;">
+                <div style="font-weight: 800; color: #1e1b4b; font-size: 0.95rem; margin-bottom: 0.5rem;">
+                    📐 Evaluation Split &amp; Calibration Transparency
+                </div>
+                <div style="font-size: 0.85rem; color: #475569; line-height: 1.55;">
+                    • <b>Leakage Prevention:</b> Evaluation reported strictly on held-out validation splits.<br>
+                    • <b>Fine-tuned Ekman 7-Class Checkpoint:</b> Val Accuracy <code>0.58</code> | Val Macro-F1 <code>0.3351</code> | Val Loss <code>1.1702</code> (2 epochs; rare classes under-represented).<br>
+                    • <b>Production Inference Model:</b> <code>bhadresh-savani/distilbert-base-uncased-emotion</code> (6 classes) + VADER polarity.<br>
+                    • <b>Uncertainty Calibration:</b> Predictions with confidence &lt; <b>55%</b> or class margin &lt; <b>15%</b> are explicitly flagged as <b>Uncertain</b>.
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+    with q_col2:
+        st.markdown(
+            """
+            <div style="background: white; border-radius: 1rem; padding: 1.25rem; border: 1.5px solid rgba(199, 210, 254, 0.8); height: 100%;">
+                <div style="font-weight: 800; color: #1e1b4b; font-size: 0.95rem; margin-bottom: 0.5rem;">
+                    🔒 Human Oversight, Consent &amp; Deletion Protocol
+                </div>
+                <div style="font-size: 0.85rem; color: #475569; line-height: 1.55;">
+                    • <b>Non-Clinical Boundary:</b> MoodMentor is not a medical diagnosis or clinical assessment.<br>
+                    • <b>Urgent Safety Escalation:</b> Self-harm/crisis text triggers immediate human support resources (988 / 741741 / EAP).<br>
+                    • <b>Consent &amp; Opt-Out:</b> Users control DB persistence &amp; aggregate telemetry opt-out in My Profile.<br>
+                    • <b>Sensitive Deletion:</b> Deleting an entry or account cascades across <code>journal_entries</code>, <code>emotion_logs</code>, <code>emotion_results</code>, and <code>audit_trails</code>.
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
 
 def render_admin_dashboard_view():
     """Direct standalone view for Separate Admin Dashboard Analytics."""

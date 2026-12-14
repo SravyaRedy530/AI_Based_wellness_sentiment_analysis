@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "moodmentor"
+version = "1.0.0"
+description = "AI-powered emotional tone analytics, multi-label DistilBERT classification, contextual coping recommendations, and privacy-aware wellness reporting."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [
+    {name = "Veeramreddy Sravya", email = "2311cs010676@mallareddyuniversity.ac.in"}
+]
+keywords = ["emotion-analysis", "sentiment-analysis", "distilbert", "vader", "wellness", "nlp"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Healthcare Industry",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
+dependencies = [
+    "flask>=3.0.0",
+    "flask-cors>=4.0.0",
+    "flask-jwt-extended>=4.6.0",
+    "flask-sqlalchemy>=3.1.0",
+    "pymysql>=1.1.0",
+    "cryptography>=41.0.0",
+    "python-dotenv>=1.0.0",
+    "bcrypt>=4.0.0",
+    "transformers>=4.38.0",
+    "torch>=2.0.0",
+    "nltk>=3.8.0",
+    "keybert>=0.8.0",
+    "scikit-learn>=1.3.0",
+    "streamlit>=1.30.0",
+    "plotly>=5.18.0",
+    "pandas>=2.1.0",
+    "requests>=2.31.0",
+    "click>=8.1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+moodmentor = "moodmentor.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["moodmentor*", "backend*"]
+exclude = ["tests*", "scripts*", "data*", "models*", "instance*", "docs*"]

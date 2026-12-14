@@ -283,21 +283,64 @@ def render_journal_view():
             key="journal_sort_order"
         )
 
+    f2_col1, f2_col2, f2_col3 = st.columns([1.2, 1.2, 1.4])
+    with f2_col1:
+        selected_sentiment = st.selectbox(
+            "Filter by sentiment",
+            options=["All", "Positive", "Neutral", "Negative"],
+            index=0,
+            key="journal_sentiment_filter"
+        )
+    with f2_col2:
+        conf_choices = {
+            "All Confidence Levels": "",
+            "High Confidence (>= 75%)": "high",
+            "Uncertain / Low (< 55%)": "uncertain"
+        }
+        selected_conf_label = st.selectbox(
+            "Filter by confidence",
+            options=list(conf_choices.keys()),
+            index=0,
+            key="journal_confidence_filter"
+        )
+    with f2_col3:
+        use_date_range = st.checkbox("Filter by date range", value=False, key="journal_use_date_range")
+        start_d_str, end_d_str = None, None
+        if use_date_range:
+            d_range = st.date_input(
+                "Date Range (Start - End)",
+                value=(date(2026, 10, 1), date.today()),
+                key="journal_date_range_picker"
+            )
+            if isinstance(d_range, (tuple, list)) and len(d_range) == 2:
+                start_d_str = d_range[0].isoformat()
+                end_d_str = d_range[1].isoformat()
+
     # Fetch entries from backend MySQL database
     success, entries = api_client.get_entries(
         search=search_query,
         emotion=selected_emotion if selected_emotion != "All" else "",
+        sentiment=selected_sentiment if selected_sentiment != "All" else "",
+        start_date=start_d_str,
+        end_date=end_d_str,
+        confidence=conf_choices[selected_conf_label],
         sort_by=sort_choices[selected_sort]
     )
 
     # Display filter match status
-    is_filtered = bool(search_query.strip()) or (selected_emotion and selected_emotion != "All")
+    is_filtered = (
+        bool(search_query.strip())
+        or (selected_emotion and selected_emotion != "All")
+        or (selected_sentiment and selected_sentiment != "All")
+        or bool(conf_choices[selected_conf_label])
+        or bool(use_date_range)
+    )
     if is_filtered:
         if entries:
             st.markdown(
                 f"""
                 <div style="background: #ecfdf5; border: 1.5px solid #a7f3d0; border-radius: 0.65rem; padding: 0.6rem 0.9rem; color: #065f46; font-size: 0.88rem; font-weight: 700; margin: 0.35rem 0 1rem 0; display: flex; justify-content: space-between; align-items: center;">
-                    <div>✅ <b>{len(entries)}</b> matching record(s) found in MySQL database for filter: <code>keyword='{search_query}' | emotion='{selected_emotion}'</code></div>
+                    <div>✅ <b>{len(entries)}</b> matching record(s) found for filter: <code>keyword='{search_query}' | emotion='{selected_emotion}' | sentiment='{selected_sentiment}'</code></div>
                 </div>
                 """,
                 unsafe_allow_html=True
@@ -306,7 +349,7 @@ def render_journal_view():
             st.markdown(
                 f"""
                 <div style="background: #fef2f2; border: 1.5px solid #fecaca; border-radius: 0.65rem; padding: 0.6rem 0.9rem; color: #991b1b; font-size: 0.88rem; font-weight: 700; margin: 0.35rem 0 0.5rem 0;">
-                    ❌ <b>0 records found</b> in MySQL database matching: <code>keyword='{search_query}' | emotion='{selected_emotion}'</code>.
+                    ❌ <b>0 records found</b> matching: <code>keyword='{search_query}' | emotion='{selected_emotion}' | sentiment='{selected_sentiment}'</code>.
                 </div>
                 """,
                 unsafe_allow_html=True
@@ -314,6 +357,9 @@ def render_journal_view():
             if st.button("🔄 Reset Filters & Show All Records", key="btn_reset_filters_top"):
                 st.session_state["journal_keyword_search"] = ""
                 st.session_state["journal_emotion_filter"] = "All"
+                st.session_state["journal_sentiment_filter"] = "All"
+                st.session_state["journal_confidence_filter"] = "All Confidence Levels"
+                st.session_state["journal_use_date_range"] = False
                 st.rerun()
     else:
         st.markdown(
@@ -330,7 +376,7 @@ def render_journal_view():
     # Columns: Date, Emotion, Sentiment, Journal, Confidence
     # -------------------------------------------------------------------
     if entries:
-        with st.expander("📥 Export Journal to CSV (Date, Emotion, Sentiment, Journal, Confidence)", expanded=False):
+        with st.expander("📥 Export Filtered Journal to CSV & PDF (Date, Emotion, Sentiment, Journal, Confidence)", expanded=False):
             st.markdown(
                 """
                 <div style="font-size: 0.88rem; color: #475569; margin-bottom: 0.75rem;">
@@ -376,14 +422,43 @@ def render_journal_view():
             if preview_rows:
                 st.dataframe(pd.DataFrame(preview_rows), use_container_width=True, hide_index=True)
 
-            d_col1, d_col2 = st.columns([1.5, 3])
+            d_col1, d_col2, d_col3 = st.columns([1.5, 1.5, 2])
+            ts_file = datetime.now().strftime("%Y%m%d_%H%M%S")
             with d_col1:
                 st.download_button(
                     label="📥 Download Journal CSV",
                     data=csv_data_str,
-                    file_name=f"moodmentor_journal_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+                    file_name=f"moodmentor_journal_{ts_file}.csv",
                     mime="text/csv",
                     type="primary",
+                    use_container_width=True
+                )
+            with d_col2:
+                from moodmentor.exporter import generate_pdf_report
+                pdf_records = [
+                    {
+                        "date": e.get("entry_date", ""),
+                        "emotion": (e.get("analysis") or {}).get("primary_emotion") or e.get("emotion") or "Neutral",
+                        "sentiment": ((e.get("analysis") or {}).get("sentiment") or {}).get("label", "Neutral"),
+                        "text": e.get("content", ""),
+                        "confidence": (e.get("analysis") or {}).get("emotion_confidence", 0.0),
+                        "confidence_percentage": (e.get("analysis") or {}).get("confidence_percentage"),
+                        "is_uncertain": float((e.get("analysis") or {}).get("emotion_confidence") or 0.0) < 0.55,
+                        "recommendations": (e.get("analysis") or {}).get("coping_suggestion", ""),
+                    }
+                    for e in entries
+                ]
+                pdf_bytes = generate_pdf_report(
+                    records=pdf_records,
+                    title="MoodMentor Filtered Journal Report",
+                    user_label="Personal Journal Export",
+                )
+                st.download_button(
+                    label="📄 Download Wellness PDF",
+                    data=pdf_bytes,
+                    file_name=f"moodmentor_report_{ts_file}.pdf",
+                    mime="application/pdf",
+                    type="secondary",
                     use_container_width=True
                 )
 

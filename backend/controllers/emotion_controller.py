@@ -26,30 +26,42 @@ def analyze_text():
         return error_response("Please enter some text to analyze.", 400)
 
     try:
+        threshold = float(data.get("threshold", 0.50))
         # 1. Perform Multimodal Analysis & Personalized Suggestions
-        analysis_result = ai_service.analyze_full_entry(text)
+        analysis_result = ai_service.analyze_full_entry(text, threshold=threshold)
 
-        # 2. Automatically save into MySQL Journal
+        # 2. Automatically save into MySQL Journal (respecting user privacy consent)
         saved_entry = None
         user_identity = get_jwt_identity()
         user_id = int(user_identity) if user_identity else 5
 
-        try:
-            clean_title = (text[:40] + "...") if len(text) > 40 else text
-            saved_entry = JournalService.create_entry(
-                user_id=user_id,
-                title=f"{analysis_result['emotion']} Reflection: {clean_title}",
-                content=text,
-                tags=f"{analysis_result['emotion'].lower()}, auto-saved",
-                entry_date=date.today().isoformat(),
-                precomputed_analysis=analysis_result
-            )
-        except Exception as save_err:
-            logger.warning(f"Auto-save to MySQL failed: {save_err}")
+        from backend.models.database import db
+        from backend.models.user import User
+
+        user_obj = db.session.get(User, user_id)
+        consent_ok = True if (user_obj is None or user_obj.consent_given is None) else bool(user_obj.consent_given)
+
+        if consent_ok:
+            try:
+                clean_title = (text[:40] + "...") if len(text) > 40 else text
+                saved_entry = JournalService.create_entry(
+                    user_id=user_id,
+                    title=f"{analysis_result['emotion']} Reflection: {clean_title}",
+                    content=text,
+                    tags=f"{analysis_result['emotion'].lower()}, auto-saved",
+                    entry_date=date.today().isoformat(),
+                    precomputed_analysis=analysis_result
+                )
+            except Exception as save_err:
+                logger.warning(f"Auto-save to MySQL failed: {save_err}")
 
         response_payload = {
             "success": True,
-            "message": "Analysis completed and automatically saved to My Journal!" if saved_entry else "Analysis completed successfully!",
+            "message": (
+                "Analysis completed and automatically saved to My Journal!"
+                if saved_entry
+                else ("Analysis completed (auto-save skipped: privacy consent disabled)." if not consent_ok else "Analysis completed successfully!")
+            ),
             "emotion": analysis_result["emotion"],
             "primary_emotion": analysis_result["emotion"],
             "sentiment": analysis_result["sentiment_label"],
@@ -62,6 +74,11 @@ def analyze_text():
             "detailed_suggestions": analysis_result["personalized_suggestions"],
             "recommendations": analysis_result["recommendations"],
             "activities": analysis_result["activities"],
+            "is_uncertain": analysis_result.get("is_uncertain", False),
+            "uncertainty": analysis_result.get("uncertainty", {}),
+            "safety_alert": analysis_result.get("safety_alert", {}),
+            "disclaimer": analysis_result.get("disclaimer", ""),
+            "consent_respected": consent_ok,
             "auto_saved": saved_entry is not None,
             "saved_entry": saved_entry,
             "data": {
@@ -77,6 +94,11 @@ def analyze_text():
                 "detailed_suggestions": analysis_result["personalized_suggestions"],
                 "recommendations": analysis_result["recommendations"],
                 "activities": analysis_result["activities"],
+                "is_uncertain": analysis_result.get("is_uncertain", False),
+                "uncertainty": analysis_result.get("uncertainty", {}),
+                "safety_alert": analysis_result.get("safety_alert", {}),
+                "disclaimer": analysis_result.get("disclaimer", ""),
+                "consent_respected": consent_ok,
                 "auto_saved": saved_entry is not None,
                 "saved_entry": saved_entry,
                 "analysis": analysis_result

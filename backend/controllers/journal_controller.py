@@ -15,6 +15,7 @@ def list_entries():
     search = request.args.get("search", "")
     emotion = request.args.get("emotion", "")
     sentiment = request.args.get("sentiment", "")
+    confidence = request.args.get("confidence", "")
     start_date = request.args.get("start_date", None)
     end_date = request.args.get("end_date", None)
     sort_by = request.args.get("sort_by", "date_desc")
@@ -26,6 +27,7 @@ def list_entries():
         sentiment_filter=sentiment,
         start_date=start_date,
         end_date=end_date,
+        confidence_filter=confidence,
         sort_by=sort_by
     )
 
@@ -131,4 +133,18 @@ def export_csv():
         csv_content,
         mimetype="text/csv",
         headers={"Content-Disposition": "attachment;filename=moodmentor_journal_export.csv"}
+    )
+
+
+@journal_bp.route("/export/pdf", methods=["GET"])
+@jwt_required()
+def export_pdf():
+    """Streams a multi-page PDF wellness report of user journal history."""
+    user_id = int(get_jwt_identity())
+    pdf_bytes = JournalService.export_pdf_data(user_id)
+
+    return Response(
+        pdf_bytes,
+        mimetype="application/pdf",
+        headers={"Content-Disposition": "attachment;filename=moodmentor_wellness_report.pdf"}
     )

@@ -151,6 +151,22 @@ def render_profile_view():
                 index=goal_idx
             )
 
+            st.markdown("---")
+            st.markdown("##### 🔒 Privacy Consent & Telemetry Controls (Milestone 4)")
+            consent_val = True if user.get("consent_given") is None else bool(user.get("consent_given"))
+            opt_out_val = False if user.get("analytics_opt_out") is None else bool(user.get("analytics_opt_out"))
+
+            new_consent = st.checkbox(
+                "Explicit Consent: Store my analyzed reflections & emotion trends in MySQL",
+                value=consent_val,
+                help="When unchecked, Analyze Text still works ephemerally without saving sensitive text to your journal database."
+            )
+            new_opt_out = st.checkbox(
+                "Opt-Out of anonymized platform analytics aggregation",
+                value=opt_out_val,
+                help="Excludes your usage counts from aggregate team telemetry."
+            )
+
             # 5. Update Profile Button
             update_profile_clicked = st.form_submit_button(
                 "💾 Update Profile (Save to MySQL)",
@@ -171,7 +187,9 @@ def render_profile_view():
                             preferred_support_style=new_support_style,
                             theme=new_theme,
                             bio=new_bio.strip() if new_bio else "",
-                            wellness_goal=new_wellness_goal
+                            wellness_goal=new_wellness_goal,
+                            consent_given=new_consent,
+                            analytics_opt_out=new_opt_out
                         )
                         if ok and updated_user:
                             st.session_state["user"] = updated_user
@@ -227,14 +245,27 @@ def render_profile_view():
                     pass
 
                 fname = f"moodmentor_journal_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
-                st.download_button(
-                    label="📥 Download Journal CSV",
-                    data=csv_data,
-                    file_name=fname,
-                    mime="text/csv",
-                    type="primary",
-                    use_container_width=True
-                )
+                exp_b1, exp_b2 = st.columns(2)
+                with exp_b1:
+                    st.download_button(
+                        label="📥 Download Journal CSV",
+                        data=csv_data,
+                        file_name=fname,
+                        mime="text/csv",
+                        type="primary",
+                        use_container_width=True
+                    )
+                with exp_b2:
+                    pdf_ok, pdf_data = api_client.export_pdf_data()
+                    if pdf_ok and pdf_data:
+                        st.download_button(
+                            label="📄 Download PDF Report",
+                            data=pdf_data,
+                            file_name=f"moodmentor_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf",
+                            mime="application/pdf",
+                            type="secondary",
+                            use_container_width=True
+                        )
 
         st.markdown("<hr style='margin: 1.5rem 0; border-color: #e2e8f0;'>", unsafe_allow_html=True)
 

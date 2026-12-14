@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS users (
     wellness_goal VARCHAR(255) DEFAULT 'Mindfulness & Stress Reduction',
     preferred_support_style VARCHAR(100) DEFAULT 'Gentle & Compassionate',
     theme VARCHAR(50) DEFAULT 'Light Mode',
+    consent_given BOOLEAN NOT NULL DEFAULT TRUE,
+    analytics_opt_out BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 

@@ -42,10 +42,16 @@
 6. **👤 User Profile & Goal Management**
    - Manage display name, bio, and personalized wellness goals.
    - Secure password update functionality.
-7. **📥 Export Journal CSV**
-   - Full data portability: download complete journal history with emotion scores, sentiment metrics, and keywords in standard CSV format.
-8. **⚠️ Account Deletion (Danger Zone)**
-   - Secure permanent account deletion with password re-confirmation and cascading data erasure.
+7. **📥 Export Journal CSV & PDF Wellness Reports**
+   - Full data portability: download filtered or complete journal history in CSV (`Date, Emotion, Sentiment, Journal, Confidence`) or multi-page **PDF Wellness Report**.
+8. **🛡️ Responsible-Use Guardrails, Consent & Account Deletion**
+   - Explicit non-clinical boundary notice and urgent human-support safety escalation (`988`, `741741`, EAP).
+   - Low-confidence uncertainty detection (`< 55%` score or `< 15%` class margin) with tentative inference warnings.
+   - Consent toggle (`consent_given`), telemetry opt-out (`analytics_opt_out`), and cascading deletion that purges sensitive text from `journal_entries`, `emotion_logs`, `emotion_results`, and `audit_trails`.
+9. **📦 Installable Python Library & CLI (`moodmentor`)**
+   - `pip install -e .` installs the `moodmentor` library and CLI (`analyze`, `batch`, `benchmark`, `info`) for `.txt` and `.csv` corpus analysis.
+10. **🛡️ Separate Admin Dashboard Analytics**
+    - Dedicated enterprise/supervisor view (`frontend/admin_app.py` or Separate Admin Portal) displaying user adoption, acceptance rate formula, API latency, audit trails, and model calibration limits.
 
 ---
 
@@ -247,14 +253,52 @@ python backend/app.py
 streamlit run frontend/app.py
 ```
 
+### Install as a Python Package & CLI (Milestone 4)
+```bash
+pip install -r requirements.txt
+pip install -e . --no-build-isolation --no-deps
+
+# Verify CLI
+moodmentor --help
+moodmentor info
+
+# Analyze single text or .txt / .csv corpus
+moodmentor analyze "I am proud of finishing our project milestone!"
+moodmentor batch data/sample_corpus.csv --csv-out report.csv --pdf-out report.pdf
+
+# Run 500-entry throughput benchmark (Target: < 120s)
+moodmentor benchmark --n 500 --batch-size 32 --md-out docs/BENCHMARK_REPORT.md
+```
+
 ---
 
-## 🧪 Running Automated Tests
+## 🧪 Automated Tests & Benchmark Summary
 
-A comprehensive test suite is included to verify authentication, JWT security, AI pipelines, journal CRUD, analytics aggregation, and account deletion:
+### End-to-End & Integration Verification
 ```bash
-python tests/test_backend.py
+python -u tests/test_milestone4_e2e.py
+python -u tests/test_milestone3_performance.py
 ```
+- **E2E Coverage (`tests/test_milestone4_e2e.py`)**: Preprocessing & empty-input recovery, `.txt`/`.csv` batch pipeline, CSV & PDF 1.4 export, calibration uncertainty flags, urgent safety escalation, privacy consent opt-out, cascading deletion scrubbing `audit_trails`, and full account deletion.
+
+### 500-Entry Throughput Benchmark (`docs/BENCHMARK_REPORT.md`)
+Measured on Windows 11 (AMD64, 12 logical CPU cores, Python 3.13.5) with `bhadresh-savani/distilbert-base-uncased-emotion` (`batch_size=32`):
+- **Model Init**: `37.056s`
+- **500-Entry Batch Inference + VADER + Recommender + Guardrails**: **`12.023s`** (`41.59 entries/sec`)
+- **CSV + PDF Export**: `0.017s`
+- **Total Wall Time**: **`49.096s`** (**PASSED** — under the 2-minute / 120s target)
+
+---
+
+## 📚 Milestone 4 Documentation & Final Handoff
+
+| Document | Contents |
+| :--- | :--- |
+| [docs/API_REFERENCE.md](docs/API_REFERENCE.md) | Complete REST API & Python package / CLI contract reference |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Fresh setup, `.env` variables, MySQL/SQLite config, and production deployment notes |
+| [docs/LIMITATIONS_AND_GUARDRAILS.md](docs/LIMITATIONS_AND_GUARDRAILS.md) | Model split evaluation metrics, low-confidence handling, privacy deletion protocol, and known limitations |
+| [docs/DEMO_WALKTHROUGH.md](docs/DEMO_WALKTHROUGH.md) | 25-minute live review & demo script including error/recovery demonstration |
+| [docs/BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md) | Reproducible 500-entry throughput & emotion distribution report |
 
 ---
 
@@ -271,8 +315,9 @@ python tests/test_backend.py
 | `POST` | `/api/journal` | Create journal entry with AI inference | Yes (JWT) |
 | `GET` | `/api/journal/<id>` | Retrieve specific journal entry | Yes (JWT) |
 | `PUT` | `/api/journal/<id>` | Update journal entry and refresh analysis | Yes (JWT) |
-| `DELETE`| `/api/journal/<id>` | Delete journal entry | Yes (JWT) |
+| `DELETE`| `/api/journal/<id>` | Delete journal entry and scrub linked audit trails | Yes (JWT) |
 | `GET` | `/api/journal/export/csv` | Download complete journal history as CSV | Yes (JWT) |
+| `GET` | `/api/journal/export/pdf` | Download formatted multi-page PDF wellness report | Yes (JWT) |
 | `GET` | `/api/analytics/dashboard` | Dashboard metrics, streak, and quote | Yes (JWT) |
 | `GET` | `/api/analytics/insights` | Datasets for Plotly charts | Yes (JWT) |
 | `GET` | `/api/user/profile` | View profile and wellness goals | Yes (JWT) |

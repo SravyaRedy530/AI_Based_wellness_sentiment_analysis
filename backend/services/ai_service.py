@@ -675,12 +675,20 @@ class AIService:
         bundle = suggestions_map.get(emo, default_bundle)
         return bundle
 
-    def analyze_full_entry(self, text: str) -> Dict[str, Any]:
+    def analyze_full_entry(self, text: str, threshold: float = 0.50) -> Dict[str, Any]:
         """
         Executes complete multimodal AI analysis pipeline on the provided text.
         """
+        from moodmentor.safety import (
+            NON_CLINICAL_DISCLAIMER,
+            assess_confidence,
+            check_safety_escalation,
+        )
+
         if not text or not text.strip():
             neutral_suggestions = self.generate_personalized_suggestions("neutral")
+            uncertainty = assess_confidence(0.0, [])
+            safety = check_safety_escalation("")
             return {
                 "primary_emotion": "Neutral",
                 "emotion": "Neutral",
@@ -702,7 +710,11 @@ class AIService:
                 "personalized_suggestions": neutral_suggestions["detailed"],
                 "activities": self.suggest_activities("neutral", {}),
                 "recommendations": "Enter your thoughts to receive personalized AI emotional analysis and activity suggestions.",
-                "coping_suggestion": "Enter your thoughts to receive personalized AI emotional analysis and activity suggestions."
+                "coping_suggestion": "Enter your thoughts to receive personalized AI emotional analysis and activity suggestions.",
+                "is_uncertain": uncertainty["is_uncertain"],
+                "uncertainty": uncertainty,
+                "safety_alert": safety,
+                "disclaimer": NON_CLINICAL_DISCLAIMER,
             }
 
         emotion_res = self.analyze_emotion_distilbert(text)
@@ -723,7 +735,7 @@ class AIService:
             keywords=keywords_res
         )
 
-        # Milestone 3: Curated suggestions using Colab threshold logic
+        # Milestone 3 & 4: Curated suggestions using configurable threshold logic
         emotions_dict = {
             item["emotion"].lower(): float(item["score"])
             for item in emotion_res.get("all_emotions", [])
@@ -731,8 +743,12 @@ class AIService:
         if not emotions_dict and primary_emo:
             emotions_dict[primary_emo.lower()] = float(emotion_res.get("confidence", 0.5))
 
-        from backend.ai.recommender import get_recommendations
-        curated_recommendations = get_recommendations(emotions_dict, threshold=0.50)
+        from moodmentor.recommender import get_recommendations
+        curated_recommendations = get_recommendations(emotions_dict, threshold=threshold)
+
+        # Milestone 4: Calibration uncertainty & urgent safety escalation guardrails
+        uncertainty = assess_confidence(emotion_res["confidence"], emotion_res.get("all_emotions", []))
+        safety = check_safety_escalation(text)
 
         return {
             "primary_emotion": primary_emo.capitalize(),
@@ -750,7 +766,11 @@ class AIService:
             "personalized_suggestions": suggestions_bundle["detailed"],
             "activities": activities,
             "recommendations": suggestion_text,
-            "coping_suggestion": suggestion_text
+            "coping_suggestion": suggestion_text,
+            "is_uncertain": uncertainty["is_uncertain"],
+            "uncertainty": uncertainty,
+            "safety_alert": safety,
+            "disclaimer": NON_CLINICAL_DISCLAIMER,
         }
 
     def recommend_for_emotions(self, emotions_dict: Dict[str, float], threshold: float = 0.50) -> List[str]:

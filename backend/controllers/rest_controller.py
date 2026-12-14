@@ -174,29 +174,39 @@ def analyze():
         return error_response("Please enter some text to analyze.", 400)
 
     try:
-        analysis_result = ai_service.analyze_full_entry(text)
+        threshold = float(data.get("threshold", 0.50))
+        analysis_result = ai_service.analyze_full_entry(text, threshold=threshold)
 
-        # Auto-save to MySQL if authenticated
+        # Auto-save to MySQL if authenticated and consent is enabled
         saved_entry = None
+        consent_ok = True
         user_identity = get_jwt_identity()
 
         if user_identity:
             try:
                 user_id = int(user_identity)
-                clean_title = (text[:40] + "...") if len(text) > 40 else text
-                saved_entry = JournalService.create_entry(
-                    user_id=user_id,
-                    title=f"{analysis_result['emotion']} Reflection: {clean_title}",
-                    content=text,
-                    tags=f"{analysis_result['emotion'].lower()}, auto-saved",
-                    entry_date=date.today().isoformat()
-                )
+                user_obj = db.session.get(User, user_id)
+                consent_ok = True if (user_obj is None or user_obj.consent_given is None) else bool(user_obj.consent_given)
+                if consent_ok:
+                    clean_title = (text[:40] + "...") if len(text) > 40 else text
+                    saved_entry = JournalService.create_entry(
+                        user_id=user_id,
+                        title=f"{analysis_result['emotion']} Reflection: {clean_title}",
+                        content=text,
+                        tags=f"{analysis_result['emotion'].lower()}, auto-saved",
+                        entry_date=date.today().isoformat(),
+                        precomputed_analysis=analysis_result
+                    )
             except Exception:
                 saved_entry = None
 
         return jsonify({
             "success": True,
-            "message": "Analysis completed successfully!",
+            "message": (
+                "Analysis completed successfully!"
+                if consent_ok
+                else "Analysis completed (auto-save skipped: privacy consent disabled)."
+            ),
             "emotion": analysis_result["emotion"],
             "primary_emotion": analysis_result["emotion"],
             "sentiment": analysis_result["sentiment_label"],
@@ -209,6 +219,11 @@ def analyze():
             "detailed_suggestions": analysis_result["personalized_suggestions"],
             "recommendations": analysis_result["recommendations"],
             "activities": analysis_result["activities"],
+            "is_uncertain": analysis_result.get("is_uncertain", False),
+            "uncertainty": analysis_result.get("uncertainty", {}),
+            "safety_alert": analysis_result.get("safety_alert", {}),
+            "disclaimer": analysis_result.get("disclaimer", ""),
+            "consent_respected": consent_ok,
             "auto_saved": saved_entry is not None,
             "saved_entry": saved_entry,
             "data": {
@@ -224,6 +239,11 @@ def analyze():
                 "detailed_suggestions": analysis_result["personalized_suggestions"],
                 "recommendations": analysis_result["recommendations"],
                 "activities": analysis_result["activities"],
+                "is_uncertain": analysis_result.get("is_uncertain", False),
+                "uncertainty": analysis_result.get("uncertainty", {}),
+                "safety_alert": analysis_result.get("safety_alert", {}),
+                "disclaimer": analysis_result.get("disclaimer", ""),
+                "consent_respected": consent_ok,
                 "auto_saved": saved_entry is not None,
                 "saved_entry": saved_entry,
                 "analysis": analysis_result
@@ -406,6 +426,12 @@ def update_profile():
     if wellness_goal is not None:
         user.wellness_goal = wellness_goal.strip()
 
+    if "consent_given" in data and data["consent_given"] is not None:
+        user.consent_given = bool(data["consent_given"])
+
+    if "analytics_opt_out" in data and data["analytics_opt_out"] is not None:
+        user.analytics_opt_out = bool(data["analytics_opt_out"])
+
     try:
         db.session.commit()
         user_dict = user.to_dict()
@@ -437,9 +463,19 @@ def export_journal():
     user_id = int(get_jwt_identity())
     cols_type = request.args.get("columns", "").lower()
     format_type = "journal" if cols_type in ["journal", "simple", "5"] else "standard"
-    csv_content = JournalService.export_csv_data(user_id, format_type=format_type)
     req_format = request.args.get("format", "").lower()
     accept_header = request.headers.get("Accept", "")
+
+    # Stream as PDF report if requested
+    if req_format == "pdf" or "application/pdf" in accept_header:
+        pdf_bytes = JournalService.export_pdf_data(user_id)
+        return Response(
+            pdf_bytes,
+            mimetype="application/pdf",
+            headers={"Content-Disposition": "attachment; filename=moodmentor_wellness_report.pdf"}
+        )
+
+    csv_content = JournalService.export_csv_data(user_id, format_type=format_type)
 
     # Stream as CSV file if requested via query or Accept header
     if req_format == "csv" or "text/csv" in accept_header:
@@ -488,6 +524,7 @@ def delete_account():
         return error_response("Incorrect password. Account deletion aborted.", 401)
 
     try:
+        JournalService.delete_user_data(user_id)
         db.session.delete(user)
         db.session.commit()
         return jsonify({

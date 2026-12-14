@@ -23,6 +23,8 @@ class User(db.Model):
     wellness_goal = db.Column(db.String(255), nullable=True, default="Mindfulness & Stress Reduction")
     preferred_support_style = db.Column(db.String(100), nullable=True, default="Gentle & Compassionate")
     theme = db.Column(db.String(50), nullable=True, default="Light Mode")
+    consent_given = db.Column(db.Boolean, nullable=False, default=True)
+    analytics_opt_out = db.Column(db.Boolean, nullable=False, default=False)
     created_at = db.Column(db.DateTime, default=utc_now)
     updated_at = db.Column(db.DateTime, default=utc_now, onupdate=utc_now)
 
@@ -82,6 +84,8 @@ class User(db.Model):
             "wellness_goal": self.wellness_goal or "Mindfulness & Stress Reduction",
             "preferred_support_style": self.preferred_support_style or "Gentle & Compassionate",
             "theme": self.theme or "Light Mode",
+            "consent_given": True if self.consent_given is None else bool(self.consent_given),
+            "analytics_opt_out": False if self.analytics_opt_out is None else bool(self.analytics_opt_out),
             "created_at": self.created_at.isoformat() if self.created_at else None
         }
 

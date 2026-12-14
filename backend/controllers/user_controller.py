@@ -67,11 +67,15 @@ def update_profile():
     if theme is not None:
         user.theme = theme.strip()
 
-    # 5. Update Bio & Wellness Goal
+    # 5. Update Bio, Wellness Goal, & Privacy Consent Controls
     if bio is not None:
         user.bio = bio.strip()
     if wellness_goal is not None:
         user.wellness_goal = wellness_goal.strip()
+    if "consent_given" in data and data["consent_given"] is not None:
+        user.consent_given = bool(data["consent_given"])
+    if "analytics_opt_out" in data and data["analytics_opt_out"] is not None:
+        user.analytics_opt_out = bool(data["analytics_opt_out"])
 
     try:
         db.session.commit()
@@ -134,7 +138,10 @@ def delete_account():
         return error_response("Incorrect password. Account deletion aborted.", 401)
 
     try:
-        # Cascade deletion handles journal_entries and emotion_logs
+        from backend.services.journal_service import JournalService
+
+        # Purge all linked journal, emotion, suggestion, feedback, and audit records
+        JournalService.delete_user_data(user_id)
         db.session.delete(user)
         db.session.commit()
         return success_response(message="Account and all associated records deleted permanently.")
